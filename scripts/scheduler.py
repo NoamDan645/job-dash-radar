@@ -16,6 +16,7 @@ from db import connect
 from rabbit import connect as connect_rabbit, setup
 
 SCAN_HOURS = "1,7,13,19"
+AGENT_PICKUP_HOUR = 10
 TIMEZONE = "Asia/Jerusalem"
 SOURCES_FILE = Path(__file__).resolve().parent.parent / "config" / "sources.json"
 
@@ -89,5 +90,8 @@ if __name__ == "__main__":
 
     scheduler = BlockingScheduler(timezone=TIMEZONE)
     scheduler.add_job(publish_all, "cron", hour=SCAN_HOURS, minute=0)
-    print(f"Scheduler running, scans at {SCAN_HOURS} ({TIMEZONE})")
+    # the "Daily job scan" agent runs at 09:00 and takes about half an hour:
+    # pick up the file it writes to inbox/ without waiting for 13:00
+    scheduler.add_job(publish_all, "cron", hour=AGENT_PICKUP_HOUR, minute=0, args=[["excel"]])
+    print(f"Scheduler running, scans at {SCAN_HOURS}, Excel files also at {AGENT_PICKUP_HOUR} ({TIMEZONE})")
     scheduler.start()
