@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>רדאר משרות</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5f6b7a; --line: #e3e6eb;
+    --accent: #0f6e6e; --accent-soft: #e2f1f1; --good: #1d7a3a; --good-soft: #e3f3e7;
+    --warn: #8a5a00; --warn-soft: #fbf0d9; --bad: #a3322b; --bad-soft: #f8e4e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #13161a; --card: #1c2026; --text: #e8eaed; --muted: #9aa4b1; --line: #2c323a;
+      --accent: #5cc3c3; --accent-soft: #1d3434; --good: #6fcf8a; --good-soft: #1c3024;
+      --warn: #e7b65c; --warn-soft: #3a2f19; --bad: #ef8a80; --bad-soft: #3a2220;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 "Segoe UI", "Rubik", system-ui, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 20px 80px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: end; justify-content: space-between; }
+  h1 { margin: 0; font-size: 26px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .sub.bad { color: var(--bad); }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; min-width: 96px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .stat.accent b { color: var(--accent); }
+  nav.tabs { display: flex; gap: 4px; margin: 24px 0 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  nav.tabs button { background: none; border: 0; padding: 10px 14px; font: inherit; color: var(--muted);
+                    cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  nav.tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  nav.tabs .count { font-size: 12px; color: var(--muted); margin-inline-start: 4px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+  .chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px;
+          padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  input[type=search] { flex: 1; min-width: 200px; border: 1px solid var(--line); background: var(--card);
+                       color: var(--text); border-radius: 8px; padding: 7px 12px; font: inherit; }
+  label.toggle { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .job { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+         margin-bottom: 10px; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px;
+         transition: opacity .25s, transform .25s; }
+  .job.gone { opacity: 0; transform: translateX(-12px); }
+  .title-row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .title { font-size: 16px; font-weight: 600; color: var(--text); text-decoration: none; }
+  .title:hover { color: var(--accent); text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .meta .sep { margin: 0 6px; opacity: .5; }
+  .reason { font-size: 13px; margin-top: 2px; }
+  .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+  .badge.new { background: var(--accent-soft); color: var(--accent); }
+  .badge.closed { background: var(--bad-soft); color: var(--bad); }
+  .score { align-self: start; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px;
+           border-radius: 8px; padding: 4px 10px; background: var(--good-soft); color: var(--good); }
+  .score.mid { background: var(--warn-soft); color: var(--warn); }
+  .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px;
+         padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--card); font-weight: 600; }
+  .btn.good { color: var(--good); border-color: var(--good); }
+  .btn.quiet { color: var(--muted); }
+  select, .notes { border: 1px solid var(--line); background: var(--card); color: var(--text);
+                   border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+  .notes { flex: 1; min-width: 220px; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 0; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text);
+           color: var(--bg); padding: 10px 16px; border-radius: 10px; display: none; gap: 14px; align-items: center;
+           box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+  #toast.show { display: flex; }
+  #toast button { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { #toast button { color: var(--accent-soft); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>רדאר משרות</h1>
+      <div class="sub" id="lastScan">טוען…</div>
+    </div>
+    <div class="stats">
+      <div class="stat accent"><b id="s-new">–</b><span>חדשות היום</span></div>
+      <div class="stat"><b id="s-todo">–</b><span>ממתינות לטיפול</span></div>
+      <div class="stat"><b id="s-applied-today">–</b><span>הגשתי היום</span></div>
+      <div class="stat"><b id="s-applied">–</b><span>הגשתי בסך הכול</span></div>
+      <div class="stat"><b id="s-interviews">–</b><span>ראיונות</span></div>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="todo" class="on">לטיפול<span class="count" id="c-todo"></span></button>
+    <button data-view="saved">שמורות<span class="count" id="c-saved"></span></button>
+    <button data-view="applied">הגשתי<span class="count" id="c-waiting"></span></button>
+    <button data-view="interview">ראיונות<span class="count" id="c-interviews"></span></button>
+    <button data-view="done">נדחו / לא רלוונטי<span class="count" id="c-done"></span></button>
+  </nav>
+
+  <div class="filters">
+    <button class="chip on" data-role="">כל התפקידים</button>
+    <button class="chip" data-role="backend">Backend</button>
+    <button class="chip" data-role="devops">DevOps</button>
+    <button class="chip" data-role="fullstack">Full Stack</button>
+    <button class="chip" data-role="data">Data</button>
+    <button class="chip" data-role="analyst">Data Analyst / BI</button>
+    <button class="chip" data-role="qa">QA</button>
+    <button class="chip" data-role="ai">AI</button>
+    <button class="chip" data-role="embedded">Embedded</button>
+    <input type="search" id="q" placeholder="חיפוש לפי תפקיד, חברה או עיר">
+    <label class="toggle"><input type="checkbox" id="fresh"> רק חדשות מהיום</label>
+  </div>
+
+  <main id="list"></main>
+</div>
+<div id="toast"><span id="toastText"></span><button id="undo">ביטול</button></div>
+
+<script>
+const ROLES = { backend: "Backend", devops: "DevOps", fullstack: "Full Stack", data: "Data",
+                analyst: "Data Analyst / BI", qa: "QA", ai: "AI", embedded: "Embedded" };
+const STATUS_NAMES = { saved: "נשמרה", applied: "הגשתי", interview: "ראיון", offer: "הצעה",
+                       rejected: "נדחיתי", not_relevant: "לא רלוונטי", new: "חזרה לרשימה" };
+const state = { view: "todo", role: "", q: "", fresh: false };
+const dateFmt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
+const timeFmt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
+let undoAction = null, toastTimer = null;
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const child of children.flat()) if (child != null) node.append(child);
+  return node;
+}
+
+// links come from outside sites, so allow only http(s)
+const safeUrl = url => /^https?:\/\//i.test(url || "") ? url : null;
+const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
+function when(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400000);
+  if (days === 0) return "היום";
+  if (days === 1) return "אתמול";
+  return dateFmt.format(d);
+}
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) throw new Error(await res.text());
+  return res.status === 204 ? null : res.json().catch(() => null);
+}
+
+async function loadStats() {
+  const s = await api("/api/stats");
+  const set = (id, v) => document.getElementById(id).textContent = v;
+  set("s-new", s.new_today); set("s-todo", s.todo); set("s-applied-today", s.applied_today);
+  set("s-applied", s.applied); set("s-interviews", s.interviews);
+  set("c-todo", s.todo); set("c-saved", s.saved || ""); set("c-waiting", s.waiting || "");
+  set("c-interviews", s.interviews || ""); set("c-done", s.done || "");
+  const last = document.getElementById("lastScan");
+  last.textContent = s.last_scan
+    ? `סריקה אחרונה: ${when(s.last_scan)} ב-${timeFmt.format(new Date(s.last_scan))} · ${s.open_jobs} משרות פתוחות במעקב`
+    : "עוד לא הייתה סריקה";
+  if (s.failed_scans > 0) last.append(` · ${s.failed_scans} חברות לא נסרקו בהצלחה`);
+}
+
+async function loadJobs() {
+  const params = new URLSearchParams({ view: state.view });
+  if (state.role) params.set("role", state.role);
+  if (state.q) params.set("q", state.q);
+  if (state.fresh) params.set("fresh", "true");
+  const jobs = await api("/api/jobs?" + params);
+  const list = document.getElementById("list");
+  list.replaceChildren(...(jobs.length ? jobs.map(jobCard) : [emptyState()]));
+}
+
+function emptyState() {
+  const text = {
+    todo: "אין משרות שממתינות לטיפול. משרות חדשות מגיעות אחרי כל סריקה (01:00, 07:00, 13:00, 19:00).",
+    saved: "עוד לא שמרת משרות.", applied: "עוד לא סימנת הגשות.",
+    interview: "עוד אין ראיונות. זה יגיע.", done: "אין כאן כלום.",
+  }[state.view];
+  return el("div", { class: "empty" }, text);
+}
+
+async function setStatus(job, status, card, notes) {
+  const previous = { status: job.app_status || "new", notes: job.notes };
+  await api("/api/applications", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jobId: job.job_id, status, notes: notes ?? null }),
+  });
+  const stays = (state.view === "applied" && status === "applied")
+             || (state.view === "interview" && ["interview", "offer"].includes(status));
+  if (card && !stays) {
+    card.classList.add("gone");
+    setTimeout(() => card.remove(), 250);
+  }
+  job.app_status = status;
+  showToast(`"${job.title}": ${STATUS_NAMES[status]}`, async () => {
+    await api("/api/applications", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobId: job.job_id, status: previous.status, notes: previous.notes ?? null }),
+    });
+    await refresh();
+  });
+  loadStats();
+}
+
+function showToast(text, undo) {
+  document.getElementById("toastText").textContent = text;
+  undoAction = undo;
+  const toast = document.getElementById("toast");
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 6000);
+}
+
+function jobCard(job) {
+  const url = safeUrl(job.url);
+  const card = el("article", { class: "job" });
+  const source = job.source === "sheet" ? `גיליון: ${job.source_key}`
+               : job.source === "excel" ? "קובץ אקסל"
+               : job.source === "telegram" ? "טלגרם (Goozali)" : null;
+  const metaParts = [job.company, job.city, ROLES[job.role_family], job.level, job.work_mode,
+                     job.min_years_experience != null ? `${job.min_years_experience} שנות ניסיון` : null,
+                     host(job.url), source].filter(Boolean);
+  const meta = el("div", { class: "meta" });
+  metaParts.forEach((part, i) => { if (i) meta.append(el("span", { class: "sep" }, "·")); meta.append(part); });
+
+  const found = job.matched_at || job.first_seen_at;
+  const titleRow = el("div", { class: "title-row" },
+    job.is_new && state.view === "todo" ? el("span", { class: "badge new" }, "חדש היום") : null,
+    job.job_status === "closed" ? el("span", { class: "badge closed" }, "המשרה ירדה") : null,
+    url ? el("a", { class: "title", href: url, target: "_blank", rel: "noopener" }, job.title)
+        : el("span", { class: "title" }, job.title));
+
+  const info = el("div", {}, titleRow, meta,
+    el("div", { class: "reason" }, [job.reason,
+      job.posted_at ? `פורסמה ${when(job.posted_at)}` : null, found ? `נמצאה ${when(found)}` : null,
+      job.applied_at ? `הוגשה ${when(job.applied_at)}` : null].filter(Boolean).join(" · ")));
+
+  const score = job.score != null
+    ? el("div", { class: "score" + (job.score < 60 ? " mid" : ""), title: "ציון התאמה" }, String(job.score))
+    : el("div");
+
+  const open = url ? el("a", { class: "btn primary", href: url, target: "_blank", rel: "noopener" }, "פתח והגש ↗") : null;
+  const btn = (label, status, cls = "") =>
+    el("button", { class: "btn " + cls, onclick: () => setStatus(job, status, card) }, label);
+
+  const actions = el("div", { class: "actions" });
+  if (state.view === "todo") {
+    actions.append(open, btn("הגשתי ✓", "applied", "good"), btn("שמור לאחר כך", "saved"),
+                   btn("לא רלוונטי", "not_relevant", "quiet"));
+  } else if (state.view === "saved") {
+    actions.append(open, btn("הגשתי ✓", "applied", "good"), btn("לא רלוונטי", "not_relevant", "quiet"),
+                   btn("החזר לרשימה", "new", "quiet"));
+  } else if (state.view === "done") {
+    actions.append(open, btn("החזר לרשימה", "new", "quiet"));
+  } else {
+    const select = el("select", { onchange: e => setStatus(job, e.target.value, card) },
+      ...["applied", "interview", "offer", "rejected"].map(s =>
+        el("option", { value: s, selected: job.app_status === s ? "selected" : null }, STATUS_NAMES[s])));
+    actions.append(open, select);
+  }
+  if (state.view !== "todo") {
+    actions.append(el("input", {
+      class: "notes", value: job.notes || "", placeholder: "הערות: למי שלחתי, מתי הראיון…",
+      onchange: e => setStatus(job, job.app_status, null, e.target.value),
+    }));
+  }
+
+  card.append(info, score, actions);
+  return card;
+}
+
+async function refresh() {
+  try { await Promise.all([loadStats(), loadJobs()]); }
+  catch (e) { document.getElementById("list").replaceChildren(el("div", { class: "empty" }, "שגיאה בטעינה: " + e.message)); }
+}
+
+document.getElementById("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  state.view = b.dataset.view; loadJobs();
+});
+document.querySelectorAll(".chip").forEach(chip => chip.addEventListener("click", () => {
+  document.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === chip));
+  state.role = chip.dataset.role; loadJobs();
+}));
+let searchTimer;
+document.getElementById("q").addEventListener("input", e => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { state.q = e.target.value.trim(); loadJobs(); }, 250);
+});
+document.getElementById("fresh").addEventListener("change", e => { state.fresh = e.target.checked; loadJobs(); });
+document.getElementById("undo").addEventListener("click", async () => {
+  document.getElementById("toast").classList.remove("show");
+  if (undoAction) await undoAction();
+  undoAction = null;
+});
+
+refresh();
+setInterval(loadStats, 60000);
+</script>
+</body>
+</html>

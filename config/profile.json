@@ -1,0 +1,15 @@
+{
+  "user_id": 1,
+  "roles": ["data", "backend", "devops", "fullstack", "qa", "analyst", "ai", "embedded"],
+  "max_years_experience": 2,
+  "max_age_days": 14,
+  "excluded_cities": [
+    "באר שבע", "beer sheva", "be'er sheva", "beersheba", "beer-sheva", "beersheva", "south",
+    "קריית גת", "קרית גת", "kiryat gat",
+    "קריית מלאכי", "קרית מלאכי", "kiryat malachi",
+    "אשדוד", "ashdod", "אשקלון", "ashkelon",
+    "דימונה", "dimona", "אילת", "eilat", "ירוחם", "yeruham",
+    "שדרות", "sderot", "אופקים", "ofakim", "נתיבות", "netivot",
+    "ערד", "arad", "עומר", "omer", "להבים", "lehavim", "מיתר", "meitar", "רמת חובב"
+  ]
+}

@@ -23,3 +23,5 @@ Thumbs.db
 # .NET (ליום 10)
 bin/
 obj/
+inbox/*
+!inbox/README.md

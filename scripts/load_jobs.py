@@ -80,8 +80,7 @@ def save_jobs(jobs):
     inserted = 0
 
     with psycopg.connect(
-       host=os.environ.get("POSTGRES_HOST", "localhost"),
-
+        host=os.environ.get("POSTGRES_HOST", "localhost"),
         port=5432,
         user="noam",
         password=os.environ["POSTGRES_PASSWORD"],

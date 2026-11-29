@@ -1,0 +1,13 @@
+{
+  "_help": "sheets: Google Sheets shared as 'anyone with the link can view'. name: short English name, url: the sheet link (with #gid= for a specific tab), filter: false shows every row on the site without matching it to the profile. telegram_channels: public channel usernames (t.me/<name>) that post job digests. excel_folder: a folder for .xlsx and .csv files.",
+  "sheets": [
+    {
+      "name": "secrethunter",
+      "url": "https://docs.google.com/spreadsheets/d/1N3zI928i-fd_VgRAE0PnGZBqsJToiKesTD-K6CJoMkM/edit",
+      "filter": true
+    }
+  ],
+  "telegram_channels": ["hitechjobsjunior", "hitechjobsisrael"],
+  "excel_folder": "inbox",
+  "excel_filter": false
+}

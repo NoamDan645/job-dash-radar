@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- תמונת מצב של הפרויקט נכון ל-10.11.2026. הגרסה המקוונת: https://claude.ai/artifact/Ki7xFmhihCJpwBNE4WUtFn -->
+<title>מסלול רדאר משרות</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&family=Secular+One&display=swap">
+<style>
+  /* Layout: one RTL reading column; a 12-cell day track up top, then the pipeline drawn as stations on a line, history, plan, later. */
+  :root {
+    --bg: #F1F3F5;
+    --surface: #FFFFFF;
+    --ink: #141D26;
+    --muted: #56636F;
+    --line: #D6DCE2;
+    --accent: #1D5BD6;
+    --accent-soft: #E3ECFC;
+    --done: #2B7A4B;
+    --done-soft: #E2F1E8;
+    --early: #9A5B00;
+    --early-soft: #FBEFD9;
+    --todo: #8C97A3;
+    --todo-soft: #E9EDF1;
+    --on-solid: #FFFFFF;
+    --font-display: "Secular One", "Rubik", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans Hebrew", "Assistant", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0E141A; --surface: #151D25; --ink: #E5EBF1; --muted: #97A4B0; --line: #26323D;
+      --accent: #78A6FF; --accent-soft: #1A2A45; --done: #5DC48C; --done-soft: #15301F;
+      --early: #E7AE52; --early-soft: #33270F; --todo: #6B7886; --todo-soft: #1C252E; --on-solid: #0E141A;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0E141A; --surface: #151D25; --ink: #E5EBF1; --muted: #97A4B0; --line: #26323D;
+    --accent: #78A6FF; --accent-soft: #1A2A45; --done: #5DC48C; --done-soft: #15301F;
+    --early: #E7AE52; --early-soft: #33270F; --todo: #6B7886; --todo-soft: #1C252E; --on-solid: #0E141A;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.65;
+    direction: rtl;
+  }
+  .page {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding-block: 40px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid;
+    gap: 56px;
+  }
+  h1, h2, h3 { margin: 0; text-wrap: balance; font-weight: 400; }
+  h1, h2 { font-family: var(--font-display); }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.2; }
+  h2 { font-size: 24px; line-height: 1.3; }
+  h3 { font-size: 17px; font-weight: 600; line-height: 1.4; }
+  p { margin: 0; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  code, .mono {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+  code {
+    background: var(--todo-soft);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+  section { display: grid; gap: 20px; min-width: 0; }
+  .section-head { display: grid; gap: 6px; }
+  .section-head p { color: var(--muted); max-width: 68ch; }
+  .label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+
+  /* Header */
+  .top { display: grid; gap: 22px; }
+  .eyebrow { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.03em; }
+  .eyebrow .mono { font-size: 12.5px; }
+  .h1-sub { display: block; color: var(--accent); font-size: 0.62em; margin-top: 6px; }
+  .lede { max-width: 66ch; font-size: 16.5px; color: var(--ink); }
+
+  /* Day track */
+  .track-wrap { display: grid; gap: 6px; }
+  .track, .bands { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+  .seg {
+    height: 38px;
+    border-radius: 5px;
+    background: var(--todo-soft);
+    color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 13px; font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .seg[data-s="done"] { background: var(--done); color: var(--on-solid); }
+  .seg[data-s="next"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+  .seg[data-s="early"] {
+    color: var(--early);
+    background: repeating-linear-gradient(135deg, var(--early-soft) 0 6px, var(--todo-soft) 6px 12px);
+  }
+  .band {
+    border-top: 2px solid var(--muted);
+    padding-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    display: flex;
+  }
+  .band.must { grid-column: span 9; border-color: var(--ink); color: var(--ink); font-weight: 600; }
+  .band.nice { grid-column: span 2; }
+  .band.bonus { grid-column: span 1; justify-content: flex-end; border-style: dashed; }
+  .track-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+  .track-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .sw.done { background: var(--done); }
+  .sw.next { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+  .sw.early { background: repeating-linear-gradient(135deg, var(--early) 0 2px, var(--early-soft) 2px 4px); }
+  .sw.todo { background: var(--todo-soft); box-shadow: inset 0 0 0 1px var(--line); }
+
+  /* Stats */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-block: 1px solid var(--line);
+  }
+  .stat { padding: 14px 18px; display: grid; gap: 2px; align-content: start; }
+  .stat + .stat { border-inline-start: 1px solid var(--line); }
+  .stat:first-child { padding-inline-start: 0; }
+  .stat b {
+    font-family: var(--font-display); font-weight: 400; font-size: 30px; line-height: 1.1;
+    font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; text-align: right;
+  }
+  .stat span { font-size: 13.5px; color: var(--ink); }
+  .stat small { font-size: 12.5px; color: var(--muted); }
+
+  /* Next + housekeeping */
+  .now-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px 22px;
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .panel.next { border: 2px solid var(--accent); }
+  .panel.next .label { color: var(--accent); }
+  .panel .done-when { background: var(--accent-soft); border-radius: 6px; padding: 10px 12px; font-size: 14px; }
+  .panel .done-when b { color: var(--accent); }
+  .todo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .todo-list li { display: grid; grid-template-columns: 16px 1fr; gap: 10px; font-size: 14px; }
+  .todo-list li::before {
+    content: ""; width: 14px; height: 14px; margin-top: 4px;
+    border: 2px solid var(--early); border-radius: 3px;
+  }
+  .todo-list li > div { min-width: 0; }
+
+  /* Pipeline stations */
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center;
+    font-size: 12px; font-weight: 600; line-height: 1.6;
+    padding: 1px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .chip.done { background: var(--done-soft); color: var(--done); }
+  .chip.partial { background: var(--early-soft); color: var(--early); }
+  .chip.todo { background: var(--todo-soft); color: var(--muted); }
+  .chip.next { background: var(--accent-soft); color: var(--accent); }
+  .infra {
+    font-size: 14px; color: var(--muted);
+    border-inline-start: 3px solid var(--done); padding-inline-start: 12px;
+  }
+  .stations { list-style: none; margin: 0; padding: 0; position: relative; }
+  .stations::before {
+    content: ""; position: absolute; inset-inline-start: 13px; top: 22px; bottom: 22px;
+    width: 2px; background: var(--line);
+  }
+  .station { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; padding-block: 12px; }
+  .dot {
+    width: 16px; height: 16px; border-radius: 50%; margin-top: 4px; justify-self: center;
+    background: var(--bg); border: 2px solid var(--todo); position: relative; z-index: 1;
+  }
+  .station[data-s="done"] .dot { background: var(--done); border-color: var(--done); }
+  .station[data-s="partial"] .dot {
+    border-color: var(--early);
+    background: linear-gradient(to left, var(--early) 50%, var(--bg) 50%);
+  }
+  .st-body { display: grid; gap: 4px; }
+  .st-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .st-head .tech { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); direction: ltr; unicode-bidi: isolate; }
+  .st-head .when { font-size: 12.5px; color: var(--muted); margin-inline-start: auto; }
+  .st-what { color: var(--muted); font-size: 14px; }
+  .st-now { font-size: 14px; }
+  .station[data-s="todo"] h3 { color: var(--muted); }
+
+  /* History */
+  .log { display: grid; }
+  .entry {
+    display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 20px;
+    padding-block: 18px; border-top: 1px solid var(--line);
+  }
+  .entry:last-child { border-bottom: 1px solid var(--line); }
+  .entry .date { font-family: var(--font-mono); font-weight: 500; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .entry .date small { display: block; font-family: var(--font-body); font-size: 12px; color: var(--muted); font-weight: 400; }
+  .entry-body { display: grid; gap: 8px; max-width: 72ch; }
+  .entry.here .date { color: var(--accent); }
+  .entry.here h3 { color: var(--accent); }
+  .commits { display: flex; flex-wrap: wrap; gap: 6px; }
+  .commits code { font-size: 12px; color: var(--muted); }
+  .decisions { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+  .decisions li { display: grid; grid-template-columns: 14px 1fr; gap: 6px; }
+  .decisions li::before { content: "◆"; color: var(--accent); font-size: 9px; margin-top: 6px; }
+
+  /* Plan */
+  .days { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+  .day {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0;
+  }
+  .day[data-s="done"] { background: transparent; }
+  .day[data-s="next"] { border: 2px solid var(--accent); padding: 15px 17px; }
+  .day-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .day-num { font-family: var(--font-display); font-size: 19px; }
+  .day-head .jira { font-family: var(--font-mono); font-size: 12px; direction: ltr; unicode-bidi: isolate; }
+  .day-head .chip { margin-inline-start: auto; }
+  .day h3 { font-size: 16px; }
+  .day .crit { font-size: 13.5px; color: var(--muted); }
+  .day .crit b { color: var(--ink); font-weight: 600; }
+  .day .note { font-size: 13px; color: var(--early); }
+  .day .prio { font-size: 12px; color: var(--muted); }
+
+  /* Later */
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .two > div { display: grid; gap: 14px; align-content: start; min-width: 0; }
+  .plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .plain li { display: grid; grid-template-columns: 14px 1fr; gap: 8px; font-size: 14.5px; }
+  .plain li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); margin-top: 10px; }
+  .plain li small { display: block; color: var(--muted); font-size: 13px; }
+  .q li::before { content: "?"; width: auto; height: auto; background: none; color: var(--accent); font-weight: 700; margin-top: 0; }
+
+  footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; max-width: 80ch; }
+
+  @media (max-width: 760px) {
+    .now-grid, .two { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat:nth-child(3) { border-inline-start: none; padding-inline-start: 0; }
+    .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .entry { grid-template-columns: 1fr; gap: 6px; }
+    .entry .date small { display: inline; margin-inline-start: 8px; }
+  }
+  @media (max-width: 480px) {
+    .track, .bands { gap: 3px; }
+    .seg { height: 32px; font-size: 12px; }
+    .band { font-size: 11px; }
+    .stat b { font-size: 26px; }
+    .st-head .when { margin-inline-start: 0; width: 100%; }
+  }
+</style>
+
+</head>
+<body>
+<div class="page" dir="rtl" lang="he">
+
+  <header class="top">
+    <p class="eyebrow">רדאר משרות · מצב נכון ל-10.11.2026 · ענף <span class="mono">feature/JOBS-3-db-and-companies</span></p>
+    <h1>יום 3 מתוך 12 מאחורינו
+      <span class="h1-sub">הבא בתור: יום 4, תור המשימות ב-RabbitMQ</span>
+    </h1>
+    <p class="lede">רדאר משרות הוא פייפליין (צינור שמעביר נתונים משלב לשלב) שאוסף משרות טק בישראל, שומר אותן, מאפשר לחפש בהן ושולח התראה על משרה שמתאימה. המטרה העיקרית היא ללמוד את הטכנולוגיות שבדרך, ולכן אתה כותב את הקוד ואני מסביר ובודק.</p>
+
+    <div class="track-wrap">
+      <div class="track" role="img" aria-label="ימים 1 עד 3 הושלמו, יום 4 הבא, לימים 6 ו-7 יש התחלה מוקדמת">
+        <div class="seg" data-s="done">1</div>
+        <div class="seg" data-s="done">2</div>
+        <div class="seg" data-s="done">3</div>
+        <div class="seg" data-s="next">4</div>
+        <div class="seg">5</div>
+        <div class="seg" data-s="early">6</div>
+        <div class="seg" data-s="early">7</div>
+        <div class="seg">8</div>
+        <div class="seg">9</div>
+        <div class="seg">10</div>
+        <div class="seg">11</div>
+        <div class="seg">12</div>
+      </div>
+      <div class="bands" aria-hidden="true">
+        <div class="band must">חובה: פייפליין מקצה לקצה</div>
+        <div class="band nice">רצוי</div>
+        <div class="band bonus">בונוס</div>
+      </div>
+      <div class="track-legend">
+        <span><i class="sw done"></i>הושלם</span>
+        <span><i class="sw next"></i>הבא</span>
+        <span><i class="sw early"></i>יש התחלה מוקדמת</span>
+        <span><i class="sw todo"></i>עוד לא התחיל</span>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b>3/12</b><span>ימי תוכנית הושלמו</span><small>מתחילים ב-1.11</small></div>
+      <div class="stat"><b>4/13</b><span>כרטיסי Jira סגורים</span><small>JOBS-1 עד JOBS-4</small></div>
+      <div class="stat"><b>8</b><span>commits</span><small>5 ב-main, 3 מחכים למיזוג</small></div>
+      <div class="stat"><b>174</b><span>חברות למעקב</span><small>147 ב-Comeet, 27 ב-Greenhouse</small></div>
+    </div>
+  </header>
+
+  <section aria-labelledby="now-h">
+    <div class="section-head">
+      <h2 id="now-h">איפה אנחנו עכשיו</h2>
+    </div>
+    <div class="now-grid">
+      <div class="panel next">
+        <span class="label">הבא בתור · <a class="mono" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-5">JOBS-5</a></span>
+        <h3>יום 4: תור המשימות (RabbitMQ)</h3>
+        <p>ה-Scheduler (שעון מעורר) שולח פתק סריקה לכל חברה. ה-exchange (כמו מרכזייה שמחליטה לאיזה תור כל פתק הולך) שולח אותו לתור של מערכת הגיוס הנכונה. worker (עובד) לוקח פתק, מביא את המשרות ושולח ack (אישור שהמשימה בוצעה). פתק שנכשל מקבל ניסיון חוזר אחרי דקה, ואחרי 3 כשלונות עובר ל-DLQ (ערימה לפתקים שנכשלו).</p>
+        <p class="done-when"><b>גמור כש:</b> עוצרים worker באמצע משימה והפתק חוזר לתור, וחברה שנכשלת שלוש פעמים מגיעה ל-DLQ.</p>
+      </div>
+      <div class="panel">
+        <span class="label">לסגור לפני יום 4</span>
+        <ul class="todo-list">
+          <li><div><b>למזג ל-main.</b> הענף <code>feature/JOBS-3-db-and-companies</code> נמצא ב-GitHub אבל לא מוזג. יש בו 3 commits, מהעבודה של יום 2 וגם של יום 3. אחרי המיזוג פותחים ענף חדש ליום 4.</div></li>
+          <li><div><b>לשמור ב-commit את <code>requirements.txt</code>.</b> כבר הוספת אליו את <code>requests</code> ו-<code>pandas</code>, אבל השינוי עוד לא נשמר ב-commit. בלעדיו, מי שישכפל את הריפו ייתקע בהתקנה.</div></li>
+          <li><div><b>לעדכן את מספר החברות במסמכים.</b> באפיון כתוב כ-185, כולל Lever ו-Breezy. בגרסה הראשונה יש רק Comeet ו-Greenhouse, כלומר 174.</div></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="pipe-h">
+    <div class="section-head">
+      <h2 id="pipe-h">מה כבר קיים בפייפליין</h2>
+      <p>מתוך 12 הרכיבים: רכיב אחד עובד, 4 בנויים חלקית ו-7 עוד לא התחילו. הסדר כאן הוא הדרך שמשרה עוברת, מהשעון המעורר ועד המייל.</p>
+    </div>
+    <div class="legend">
+      <span class="chip done">קיים</span>
+      <span class="chip partial">חלקי</span>
+      <span class="chip todo">עוד לא נבנה</span>
+    </div>
+    <p class="infra"><b>תשתית:</b> <code>docker compose up</code> מרים את PostgreSQL, RabbitMQ ו-Kafka, כל אחד עם healthcheck (בדיקה שהשירות חי) ו-volume (דיסק שנשמר גם אחרי כיבוי).</p>
+
+    <ol class="stations">
+      <li class="station" data-s="todo">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>Scheduler</h3><span class="tech">APScheduler</span><span class="chip todo">עוד לא נבנה</span><span class="when">יום 4</span></div>
+          <p class="st-what">שעון מעורר שכותב פתק סריקה לכל חברה, כל 6 שעות.</p>
+        </div>
+      </li>
+      <li class="station" data-s="partial">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>תור משימות</h3><span class="tech">RabbitMQ</span><span class="chip partial">חלקי</span><span class="when">יום 4</span></div>
+          <p class="st-what">מחלק פתקים לעובדים, עם ניסיונות חוזרים ו-DLQ.</p>
+          <p class="st-now">הקונטיינר רץ, וממשק הניהול נפתח בפורט 15672. ה-exchange, התורים וה-DLQ ייבנו ביום 4.</p>
+        </div>
+      </li>
+      <li class="station" data-s="partial">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>Workers</h3><span class="tech">Python, requests</span><span class="chip partial">חלקי</span><span class="when">ימים 4–5</span></div>
+          <p class="st-what">הולכים לאתר המשרות של כל חברה ומביאים את המשרות כמו שהן.</p>
+          <p class="st-now"><code>fetch_greenhouse.py</code> ו-<code>fetch_comeet.py</code> הביאו דוגמה מחברה אחת בכל מערכת. עוד אין worker שמקשיב לתור.</p>
+        </div>
+      </li>
+      <li class="station" data-s="partial">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>יומן אירועים</h3><span class="tech">Kafka · job.raw</span><span class="chip partial">חלקי</span><span class="when">יום 5</span></div>
+          <p class="st-what">שומר כל משרה גולמית לפי הסדר, ואפשר לקרוא ממנו שוב מההתחלה.</p>
+          <p class="st-now">הקונטיינר רץ במצב KRaft (בלי ZooKeeper) עם 3 partitions (מחיצות) לכל topic. ה-topics וה-producer (הכותב) ייבנו ביום 5.</p>
+        </div>
+      </li>
+      <li class="station" data-s="partial">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>Normalizer</h3><span class="tech">load_jobs.py</span><span class="chip partial">חלקי, התחלה מוקדמת</span><span class="when">יום 6</span></div>
+          <p class="st-what">מנקה ומתרגם כל משרה לפורמט אחד, ומוציא ממנה כישורים.</p>
+          <p class="st-now">יש <code>normalize_greenhouse</code> ו-<code>normalize_comeet</code>, יצירת <code>job_id</code> ו-<code>content_hash</code>, וחילוץ שנות ניסיון מהתיאור. חסרים: זיהוי כישורים, קריאה מ-Kafka ו-<code>job.raw.dlq</code>.</p>
+        </div>
+      </li>
+      <li class="station" data-s="todo">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>PG Writer</h3><span class="tech">Python, psycopg</span><span class="chip todo">עוד לא נבנה</span><span class="when">יום 7</span></div>
+          <p class="st-what">שומר במסד ומזהה משרה שנפתחה, השתנתה או נסגרה.</p>
+          <p class="st-now">ניסוי ראשון כבר קיים: תא 10 במחברת מכניס משרות ל-<code>job_postings</code>. הגרסה האמיתית, עם <code>job_events</code> וסגירת משרות, ביום 7.</p>
+        </div>
+      </li>
+      <li class="station" data-s="done">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>מסד הנתונים</h3><span class="tech">PostgreSQL 18</span><span class="chip done">קיים</span><span class="when">יום 2</span></div>
+          <p class="st-what">מקור האמת של המערכת: הנתונים הרשמיים.</p>
+          <p class="st-now">רץ עם 2 מתוך 8 הטבלאות המתוכננות, <code>companies</code> ו-<code>job_postings</code>, ב-3 קבצי migration (קובץ שמשנה את מבנה המסד). שאר הטבלאות יתווספו בימים 7 ו-9.</p>
+        </div>
+      </li>
+      <li class="station" data-s="todo">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>חיפוש</h3><span class="tech">Elasticsearch, ES Indexer</span><span class="chip todo">עוד לא נבנה</span><span class="when">יום 8</span></div>
+          <p class="st-what">אינדקס שמאפשר לחפש משרות בטקסט חופשי. עוד לא נמצא ב-docker-compose.</p>
+        </div>
+      </li>
+      <li class="station" data-s="todo">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>Matcher</h3><span class="tech">Kafka · job.opened</span><span class="chip todo">עוד לא נבנה</span><span class="when">יום 9</span></div>
+          <p class="st-what">נותן ציון 0 עד 100 לכל משרה חדשה מול הפרופיל: כישורים 60, ותק 25, אופן עבודה 15.</p>
+        </div>
+      </li>
+      <li class="station" data-s="todo">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>Notifier</h3><span class="tech">RabbitMQ · notify, Mailpit</span><span class="chip todo">עוד לא נבנה</span><span class="when">יום 9</span></div>
+          <p class="st-what">שולח מייל לשרת מייל מקומי, בקצב מבוקר, ולא שולח פעמיים על אותה משרה.</p>
+        </div>
+      </li>
+      <li class="station" data-s="todo">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>API</h3><span class="tech">ASP.NET Core, Dapper</span><span class="chip todo">עוד לא נבנה</span><span class="when">יום 10</span></div>
+          <p class="st-what">חיפוש משרות, פרופיל והיסטוריית התראות, עם Swagger (דף שמאפשר לנסות את ה-API בדפדפן).</p>
+        </div>
+      </li>
+      <li class="station" data-s="todo">
+        <i class="dot"></i>
+        <div class="st-body">
+          <div class="st-head"><h3>ניטור</h3><span class="tech">Prometheus, Grafana</span><span class="chip todo">עוד לא נבנה</span><span class="when">יום 11</span></div>
+          <p class="st-what">לוח שמראה אם הפייפליין בריא: עומק תורים, lag (פיגור בקריאה) ב-Kafka ומשרות חדשות ביום.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="log-h">
+    <div class="section-head">
+      <h2 id="log-h">ההשתלשלות</h2>
+      <p>מה קרה בכל יום עבודה, מתוך היסטוריית git, כרטיסי Jira ויומן ההחלטות.</p>
+    </div>
+    <div class="log">
+      <article class="entry">
+        <div class="date">1.11</div>
+        <div class="entry-body">
+          <h3>אפיון ותוכנית</h3>
+          <p>נכתבו האפיון, יומן ההחלטות ותוכנית 12 הימים. הוחלט שה-workers ייכתבו ב-Python וה-API ב-ASP.NET Core.</p>
+          <div class="commits"><code>4b15f02</code></div>
+        </div>
+      </article>
+      <article class="entry">
+        <div class="date">2.11</div>
+        <div class="entry-body">
+          <h3>Docker Compose: שלושה שירותים</h3>
+          <p>PostgreSQL 18, RabbitMQ 4 עם ממשק ניהול ו-Kafka 4.0 במצב KRaft, כולם עם healthcheck ו-volumes. הענף של JOBS-2 מוזג ל-main.</p>
+          <div class="commits"><code>c61bd87</code><code>aa8def1</code><code>ed848d3</code><code>8065b08</code></div>
+        </div>
+      </article>
+      <article class="entry">
+        <div class="date">3.11</div>
+        <div class="entry-body">
+          <h3>Jira, טבלאות וטעינת חברות</h3>
+          <p>נפתח פרויקט JOBS ב-Jira עם כרטיס לכל יום. נכתבו הטבלאות <code>companies</code> ו-<code>job_postings</code>, והסקריפט <code>load_companies.py</code> שטוען חברות מ-Techmap עם upsert (הוספה או עדכון בפקודה אחת).</p>
+          <ul class="decisions">
+            <li>מקורות נוספים בעתיד (אתרי דרושים, התראות במייל): worker ו-adapter נפרדים לכל מקור, ומה שאחרי <code>job.normalized</code> לא משתנה.</li>
+          </ul>
+          <div class="commits"><code>1c128c6</code></div>
+        </div>
+      </article>
+      <article class="entry">
+        <div class="date">5.11</div>
+        <div class="entry-body">
+          <h3>יום 2 נסגר</h3>
+          <p><a class="mono" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-3">JOBS-3</a> עבר ל-Done.</p>
+        </div>
+      </article>
+      <article class="entry">
+        <div class="date">8.11</div>
+        <div class="entry-body">
+          <h3>דוגמאות אמיתיות וניקוי ראשון</h3>
+          <p>נשמרו משרות אמיתיות: Axonius מ-Greenhouse (22 משרות, 7 בישראל) ו-kmslh מ-Comeet (7 משרות, 3 בישראל). במחברת <code>explore_samples.ipynb</code> נבחנו השדות עם pandas, ונכתבו פונקציות שמתרגמות את שתי המערכות לטבלה אחת, עם <code>job_id</code> ו-<code>content_hash</code> (טביעת אצבע של תוכן המשרה).</p>
+          <ul class="decisions">
+            <li>שומרים רק משרות בישראל.</li>
+            <li>עמודה חדשה <code>min_years_experience</code> (migration 003), שנשלפת מהתיאור.</li>
+            <li>לא מחשבים <code>level</code> משנות הניסיון. נשאר כמו שהמקור נותן.</li>
+            <li>סיכום בעברית לכל משרה: אחר כך, לא עכשיו.</li>
+          </ul>
+          <div class="commits"><code>00d2b1e</code><code>833a039</code></div>
+        </div>
+      </article>
+      <article class="entry here">
+        <div class="date">10.11<small>היום</small></div>
+        <div class="entry-body">
+          <h3>יום 3 נסגר. אנחנו כאן.</h3>
+          <p><a class="mono" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-4">JOBS-4</a> עבר ל-Done הבוקר. לפני יום 4 נשאר למזג את הענף ל-main.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="plan-h">
+    <div class="section-head">
+      <h2 id="plan-h">תוכנית 12 הימים</h2>
+      <p>כל יום הוא כ-5 שעות ומסתיים בבדיקת "גמור כש". לא עוברים ליום הבא בלי לעמוד בה. ימים 1 עד 9 הם חובה, 10 ו-11 רצוי, 12 בונוס.</p>
+    </div>
+    <div class="days">
+      <article class="day" data-s="done">
+        <div class="day-head"><span class="day-num">יום 1</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-2">JOBS-2</a><span class="chip done">הושלם 2.11</span></div>
+        <h3>הכנה ותשתית</h3>
+        <p class="crit"><b>גמור כש:</b> <code>docker compose up</code> מרים שלושה שירותים בריאים, ממשק RabbitMQ נפתח, ו-topic ב-Kafka מופיע ברשימה.</p>
+      </article>
+      <article class="day" data-s="done">
+        <div class="day-head"><span class="day-num">יום 2</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-3">JOBS-3</a><span class="chip done">הושלם 5.11</span></div>
+        <h3>מסד נתונים וטעינת חברות</h3>
+        <p class="crit"><b>גמור כש:</b> בטבלת <code>companies</code> יש את החברות עם מערכת הגיוס שלהן, ושאילתה אחת מראה כמה יש בכל מערכת.</p>
+      </article>
+      <article class="day" data-s="done">
+        <div class="day-head"><span class="day-num">יום 3</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-4">JOBS-4</a><span class="chip done">הושלם 10.11</span></div>
+        <h3>להביא משרות מהאתרים</h3>
+        <p class="crit"><b>גמור כש:</b> יש קבצי דוגמה אמיתיים משתי המערכות, וטבלה במחברת שמראה את השדות של כל אחת.</p>
+      </article>
+      <article class="day" data-s="next">
+        <div class="day-head"><span class="day-num">יום 4</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-5">JOBS-5</a><span class="chip next">הבא</span></div>
+        <h3>תור המשימות (RabbitMQ)</h3>
+        <p class="crit"><b>גמור כש:</b> עוצרים worker באמצע משימה והפתק חוזר לתור, וחברה שנכשלת שלוש פעמים מגיעה ל-DLQ.</p>
+        <p class="prio">חובה</p>
+      </article>
+      <article class="day">
+        <div class="day-head"><span class="day-num">יום 5</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-6">JOBS-6</a><span class="chip todo">מתוכנן</span></div>
+        <h3>היומן (Kafka)</h3>
+        <p class="crit"><b>גמור כש:</b> רואים הודעות ב-<code>job.raw</code>, ו-consumer (קורא) בקבוצה אחרת קורא את כולן מההתחלה.</p>
+        <p class="prio">חובה</p>
+      </article>
+      <article class="day">
+        <div class="day-head"><span class="day-num">יום 6</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-7">JOBS-7</a><span class="chip partial">יש התחלה</span></div>
+        <h3>המתרגם (Normalizer)</h3>
+        <p class="crit"><b>גמור כש:</b> הבדיקות עוברות, ודיוק זיהוי הכישורים נמדד מול 20 משרות שתייגת ידנית.</p>
+        <p class="note">כבר כתוב: התרגום של שתי המערכות, <code>job_id</code> ו-<code>content_hash</code>.</p>
+        <p class="prio">חובה</p>
+      </article>
+      <article class="day">
+        <div class="day-head"><span class="day-num">יום 7</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-8">JOBS-8</a><span class="chip partial">יש התחלה</span></div>
+        <h3>שמירה במסד (PG Writer)</h3>
+        <p class="crit"><b>גמור כש:</b> סריקה פעמיים בלי כפילויות, "נפתחה" נרשם פעם אחת בלבד, ומשרה שהוסרה מסומנת כסגורה.</p>
+        <p class="note">כבר כתוב: ניסוי הכנסה מהמחברת.</p>
+        <p class="prio">חובה</p>
+      </article>
+      <article class="day">
+        <div class="day-head"><span class="day-num">יום 8</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-9">JOBS-9</a><span class="chip todo">מתוכנן</span></div>
+        <h3>חיפוש (Elasticsearch)</h3>
+        <p class="crit"><b>גמור כש:</b> חיפוש "data engineer kafka" מחזיר משרות רלוונטיות, ומשרות סגורות לא מופיעות כברירת מחדל.</p>
+        <p class="prio">חובה</p>
+      </article>
+      <article class="day">
+        <div class="day-head"><span class="day-num">יום 9</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-10">JOBS-10</a><span class="chip todo">מתוכנן</span></div>
+        <h3>התאמה והתראה</h3>
+        <p class="crit"><b>גמור כש:</b> משרה חדשה בדוגמה מייצרת מייל אחד ב-Mailpit, והרצה חוזרת לא שולחת שוב.</p>
+        <p class="prio">חובה</p>
+      </article>
+      <article class="day">
+        <div class="day-head"><span class="day-num">יום 10</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-11">JOBS-11</a><span class="chip todo">מתוכנן</span></div>
+        <h3>ה-API (ASP.NET Core)</h3>
+        <p class="crit"><b>גמור כש:</b> מ-Swagger מגדירים פרופיל ומחפשים משרות.</p>
+        <p class="prio">רצוי</p>
+      </article>
+      <article class="day">
+        <div class="day-head"><span class="day-num">יום 11</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-12">JOBS-12</a><span class="chip todo">מתוכנן</span></div>
+        <h3>ניטור</h3>
+        <p class="crit"><b>גמור כש:</b> הלוח מראה עומק תורים, lag ומשרות חדשות ביום, ועצירת worker מעלה את ה-lag באופן שרואים.</p>
+        <p class="prio">רצוי</p>
+      </article>
+      <article class="day">
+        <div class="day-head"><span class="day-num">יום 12</span><a class="jira" href="https://noamdan7-1792433688943.atlassian.net/browse/JOBS-13">JOBS-13</a><span class="chip todo">מתוכנן</span></div>
+        <h3>ליטוש וסיכום</h3>
+        <p class="crit"><b>גמור כש:</b> מישהו אחר משכפל את הריפו ומריץ <code>docker compose up</code>.</p>
+        <p class="prio">בונוס</p>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="later-h">
+    <div class="two">
+      <div>
+        <h2 id="later-h">אחרי 12 הימים</h2>
+        <ul class="plain">
+          <li><div>סיכום קצר בעברית לכל משרה<small>עמודה חדשה כמו <code>description_he</code>, דרך Claude API. הוחלט ב-8.11: לא עכשיו.</small></div></li>
+          <li><div>טלגרם כערוץ התראות נוסף<small>הקוד כותב לממשק <code>NotificationChannel</code>, כך שטלגרם יתווסף בלי לשנות את השאר.</small></div></li>
+          <li><div>Airflow למשימות היומיות<small>למשל מגמות כישורים עם <code>groupby</code> ב-pandas.</small></div></li>
+          <li><div>פריסה בענן<small>מכונה אחת עם Docker Compose, CI ב-GitHub Actions ו-HTTPS ל-API.</small></div></li>
+          <li><div>Schema Registry ל-Kafka</div></li>
+          <li><div>עוד מערכות גיוס<small>Ashby ו-SmartRecruiters, ואימות של Lever.</small></div></li>
+          <li><div>זיהוי אוטומטי של מערכת גיוס<small>מתוך 1,291 קישורי קריירה ב-Techmap.</small></div></li>
+          <li><div>מקורות שאינם מערכות גיוס<small>אתרי דרושים והתראות משרות שמגיעות למייל.</small></div></li>
+        </ul>
+      </div>
+      <div>
+        <h2>שאלות פתוחות</h2>
+        <ul class="plain q">
+          <li><div>משרה שנמחקה ונפתחה מחדש עם מזהה חדש: לזהות אותה לפי כותרת ועיר?</div></li>
+          <li><div>אותה משרה שמופיעה בשתי מערכות גיוס: מה עושים?</div></li>
+          <li><div>הבודק קורא את <code>job.opened</code> ולא את <code>job.normalized</code>.<small>הוצע ועוד לא אושר במפורש.</small></div></li>
+          <li><div>Comeet נשען על נתונים שמוטמעים בעמוד, ולכן עלול להישבר.</div></li>
+          <li><div>רישיון Techmap (ODbL) מחייב ייחוס אם המאגר מתפרסם.</div></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    נבנה ב-10.11.2026 מתוך <span class="mono">docs/00-decisions.md</span>, <span class="mono">docs/01-spec.md</span>, <span class="mono">docs/02-work-plan.md</span>, היסטוריית git ופרויקט JOBS ב-Jira. Docker לא רץ בזמן הבנייה, אז התוכן של המסד עצמו לא נבדק ישירות.
+  </footer>
+</div>
+</body>
+</html>

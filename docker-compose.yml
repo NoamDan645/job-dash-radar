@@ -1,4 +1,27 @@
-# Job Radar - local infrastructure
+# Job Radar - the whole system: docker compose up -d
+
+# settings shared by every Python service (scheduler, workers, migrate)
+x-python: &python
+  build: .
+  # one image for all of them, so a rebuild updates every Python service together
+  image: jobradar-python
+  restart: unless-stopped
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    RABBITMQ_HOST: rabbitmq
+    RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    PYTHONUNBUFFERED: "1"
+    TZ: Asia/Jerusalem
+  volumes:
+    - .:/app
+  depends_on:
+    db:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
 
 services:
 
@@ -65,16 +88,57 @@ services:
       timeout: 10s
       retries: 10
       start_period: 20s
-  app:
-    build: .
-    environment:
-      POSTGRES_HOST: db
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - .:/app
+    # not used by the pipeline yet, so it starts only with: docker compose --profile kafka up
+    profiles: ["kafka"]
+
+  # runs the SQL files in db/migrations once, then exits
+  migrate:
+    <<: *python
+    restart: "no"
+    command: python scripts/migrate.py
     depends_on:
       db:
         condition: service_healthy
+
+  scheduler:
+    <<: *python
+    command: python scripts/scheduler.py
+
+  worker-comeet:
+    <<: *python
+    command: python scripts/worker.py comeet
+
+  worker-greenhouse:
+    <<: *python
+    command: python scripts/worker.py greenhouse
+
+  worker-techmap:
+    <<: *python
+    command: python scripts/worker.py techmap
+
+  # Google Sheets, the Excel folder (inbox/) and public Telegram channels
+  worker-tables:
+    <<: *python
+    command: python scripts/worker.py sheet excel telegram
+
+  # the site: http://localhost:8080
+  web:
+    build: ./web
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Asia/Jerusalem
+    ports:
+      - 8080:8080
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # for one-off scripts: docker compose run --rm app python scripts/...
+  app:
+    <<: *python
+    restart: "no"
     profiles: ["tools"]
 
 volumes:

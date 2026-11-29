@@ -1,24 +1,14 @@
 import json
-import os
 from pathlib import Path
 
-import psycopg
-from dotenv import load_dotenv
-
-load_dotenv()
+from db import connect
 
 folder = Path("../techmap/companies")
 
 comeet_count = 0
 greenhouse_count = 0
 
-with psycopg.connect(
-    host="localhost",
-    port=5432,
-    user="noam",
-    password=os.environ["POSTGRES_PASSWORD"],
-    dbname="jobradar",
-) as conn:
+with connect() as conn:
     for file in folder.glob("*.json"):
         company = json.loads(file.read_text(encoding="utf-8"))
         company_id = file.stem
