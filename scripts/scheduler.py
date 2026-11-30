@@ -30,6 +30,8 @@ def whole_sources():
     for sheet in config.get("sheets", []):
         notes.append({"company_id": None, "name": sheet["name"], "ats_type": "sheet",
                       "ats_id": sheet["url"], "source_key": sheet["name"]})
+    if config.get("eyeing"):
+        notes.append({"company_id": None, "name": "Eyeing", "ats_type": "eyeing", "ats_id": "all"})
     for channel in config.get("telegram_channels", []):
         notes.append({"company_id": None, "name": f"Telegram {channel}", "ats_type": "telegram",
                       "ats_id": channel, "source_key": channel})

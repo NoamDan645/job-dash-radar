@@ -229,7 +229,8 @@ function jobCard(job) {
   const card = el("article", { class: "job" });
   const source = job.source === "sheet" ? `גיליון: ${job.source_key}`
                : job.source === "excel" ? "קובץ אקסל"
-               : job.source === "telegram" ? "טלגרם (Goozali)" : null;
+               : job.source === "telegram" ? "טלגרם (Goozali)"
+               : job.source === "eyeing" ? "Eyeing (צריך להתחבר עם Google כדי להגיש)" : null;
   const metaParts = [job.company, job.city, ROLES[job.role_family], job.level, job.work_mode,
                      job.min_years_experience != null ? `${job.min_years_experience} שנות ניסיון` : null,
                      host(job.url), source].filter(Boolean);

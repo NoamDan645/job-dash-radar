@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-ATS_TYPES = ["comeet", "greenhouse", "techmap", "sheet", "excel", "telegram"]
+ATS_TYPES = ["comeet", "greenhouse", "techmap", "sheet", "excel", "telegram", "eyeing"]
 RETRY_DELAY_MS = 60_000
 
 
@@ -14,6 +14,10 @@ def connect():
     parameters = pika.ConnectionParameters(
         host=os.environ.get("RABBITMQ_HOST", "localhost"),
         credentials=credentials,
+        # A worker answers heartbeats only between messages, and one Eyeing scan can take
+        # several minutes. With the default 60 seconds RabbitMQ would drop the connection
+        # mid-scan and hand the note out again, over and over.
+        heartbeat=1800,
     )
     return pika.BlockingConnection(parameters)
 

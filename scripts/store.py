@@ -19,9 +19,9 @@ UPDATE_SQL = f"""
 """
 
 
-# Sources that are a stream of posts, not a full list: a job missing from the
-# latest posts is just old, not closed.
-FEED_SOURCES = {"telegram"}
+# Sources that don't hand us their full list on every scan (a stream of posts, or Eyeing,
+# where we open only pages we haven't seen): a job missing from a scan is not closed.
+FEED_SOURCES = {"telegram", "eyeing"}
 
 
 def add_event(conn, job_id, event_type):
@@ -37,7 +37,12 @@ def save_scan(conn, ats_type, company_id, jobs, source_key=None):
             "SELECT content_hash, status FROM job_postings WHERE job_id = %s", (job["job_id"],)
         ).fetchone()
 
-        if old is None:
+        if old is None and job.get("is_closed"):
+            # a page we opened says the job is no longer active: keep it, so we don't open it again
+            conn.execute(INSERT_SQL, job)
+            conn.execute("UPDATE job_postings SET status = 'closed', closed_at = now() WHERE job_id = %s",
+                         (job["job_id"],))
+        elif old is None:
             conn.execute(INSERT_SQL, job)
             add_event(conn, job["job_id"], "opened")
             opened.append(job["job_id"])

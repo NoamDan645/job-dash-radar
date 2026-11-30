@@ -116,6 +116,42 @@ def fetch_telegram(channel):
     return posts
 
 
+EYEING_JOB_URL_RE = re.compile(r"<loc>(https://eyeing\.app/jobs/([a-z0-9-]+)-(\d+))</loc>")
+EYEING_MAX_PAGES_PER_SCAN = 400
+
+
+def fetch_eyeing(ats_id=None):
+    """eyeing.app lists ~5,000 jobs. Its robots.txt allows the job pages but not its API, so:
+    read the sitemap (one request), guess from each address's title whether the job may fit,
+    and open only those we have never opened, newest first, at most 400 per scan."""
+    # imported here: the matcher's rules decide which pages are worth opening
+    from db import connect
+    from matcher import PROFILE, SENIOR_TITLE
+    from normalize import classify_role
+
+    sitemap = polite_get("https://eyeing.app/sitemap.xml").text
+    with connect() as conn:
+        opened_before = {row["external_id"] for row in conn.execute(
+            "SELECT external_id FROM job_postings WHERE ats_type = 'eyeing'")}
+
+    candidates = []
+    for url, slug, job_id in EYEING_JOB_URL_RE.findall(sitemap):
+        title = slug.replace("-", " ")
+        if job_id in opened_before or SENIOR_TITLE.search(title):
+            continue
+        if classify_role(title) in PROFILE["roles"]:
+            candidates.append((int(job_id), url))
+
+    pages = []
+    for job_id, url in sorted(candidates, reverse=True)[:EYEING_MAX_PAGES_PER_SCAN]:
+        try:
+            pages.append({"id": str(job_id), "url": url, "html": polite_get(url).text})
+        except requests.HTTPError:
+            continue  # removed since the sitemap was built
+    print(f"Eyeing: {len(candidates)} pages to open, opened {len(pages)}")
+    return pages
+
+
 FETCHERS = {
     "greenhouse": fetch_greenhouse,
     "comeet": fetch_comeet,
@@ -123,4 +159,5 @@ FETCHERS = {
     "sheet": fetch_sheet,
     "excel": fetch_excel,
     "telegram": fetch_telegram,
+    "eyeing": fetch_eyeing,
 }

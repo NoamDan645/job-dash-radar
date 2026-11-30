@@ -24,7 +24,7 @@ const int UserId = 1;
 const string TodayStart = "(date_trunc('day', now() AT TIME ZONE 'Asia/Jerusalem') AT TIME ZONE 'Asia/Jerusalem')";
 const string SourcePriority =
     "CASE j.ats_type WHEN 'comeet' THEN 1 WHEN 'greenhouse' THEN 1 WHEN 'sheet' THEN 2 " +
-    "WHEN 'excel' THEN 2 WHEN 'techmap' THEN 3 ELSE 4 END";
+    "WHEN 'excel' THEN 2 WHEN 'techmap' THEN 3 WHEN 'eyeing' THEN 3 ELSE 4 END";
 const string NoActionOnAnyCopy = """
     NOT EXISTS (SELECT 1 FROM applications a2 JOIN job_postings j2 ON j2.job_id = a2.job_id
                 WHERE a2.user_id = @user AND j2.dedupe_key = j.dedupe_key)

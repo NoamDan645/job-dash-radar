@@ -116,6 +116,11 @@ services:
     <<: *python
     command: python scripts/worker.py techmap
 
+  # eyeing.app (its first scans open up to 400 pages each, so it gets its own worker)
+  worker-eyeing:
+    <<: *python
+    command: python scripts/worker.py eyeing
+
   # Google Sheets, the Excel folder (inbox/) and public Telegram channels
   worker-tables:
     <<: *python

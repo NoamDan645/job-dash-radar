@@ -373,11 +373,46 @@ def normalize_telegram(posts, company):
     return jobs
 
 
+EYEING_LABELS = ["Status", "Employment type", "Workplace", "Location", "Requirements",
+                 "Sign in to apply"]
+
+
+def normalize_eyeing(pages, company=None):
+    """A job page reads: <title>Junior Software Engineer at Riverside.fm | Eyeing</title> and
+    "Status active Employment type full time Workplace on site Location Israel Requirements ..."."""
+    jobs = []
+    for page in pages:
+        title_tag = re.search(r"<title>(.*?) \| Eyeing</title>", page["html"], re.S)
+        if not title_tag:
+            continue
+        title, _, company_name = html.unescape(title_tag.group(1)).rpartition(" at ")
+        text = html_to_text(re.sub(r"<script.*?</script>|<style.*?</style>", " ", page["html"], flags=re.S))
+        fields = {}
+        for label, next_label in zip(EYEING_LABELS, EYEING_LABELS[1:]):
+            found = re.search(re.escape(label) + r" (.*?) " + re.escape(next_label), text)
+            fields[label] = cell(found.group(1)) if found else None
+        jobs.append(finish({
+            "ats_type": "eyeing",
+            "company_id": None,
+            "company_name": company_name or None,
+            "external_id": page["id"],
+            "title": title or company_name,
+            "city": fields["Location"],
+            "level": None,
+            "work_mode": fields["Workplace"] if fields["Workplace"] != "—" else None,
+            "url": page["url"],
+            "description": fields["Requirements"],
+            "is_closed": (fields["Status"] or "active") != "active",
+        }))
+    return jobs
+
+
 NORMALIZERS = {
     "greenhouse": normalize_greenhouse,
     "comeet": normalize_comeet,
     "techmap": normalize_techmap,
     "telegram": normalize_telegram,
+    "eyeing": normalize_eyeing,
     "sheet": lambda tables, company: normalize_table(tables, company, "sheet"),
     "excel": lambda tables, company: normalize_table(tables, company, "excel"),
 }
