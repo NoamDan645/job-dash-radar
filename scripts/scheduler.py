@@ -6,6 +6,7 @@
 """
 
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -80,6 +81,9 @@ def scanned_recently(hours=5):
 
 
 if __name__ == "__main__":
+    # show APScheduler's warnings (such as a missed scan) in the container's log
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
+
     if "--now" in sys.argv:
         publish_all([arg for arg in sys.argv[1:] if arg != "--now"])
         sys.exit()
@@ -88,7 +92,14 @@ if __name__ == "__main__":
     if not scanned_recently():
         publish_all()
 
-    scheduler = BlockingScheduler(timezone=TIMEZONE)
+    # When the computer sleeps, a wait for the next scan can end hours late, and a scan that
+    # is late by more than a second used to be skipped. Now a missed scan runs as soon as the
+    # computer wakes up (once, even if several were missed), up to 6 hours late.
+    scheduler = BlockingScheduler(
+        timezone=TIMEZONE, job_defaults={"coalesce": True, "misfire_grace_time": 6 * 3600}
+    )
+    # wake up every minute to look at the real clock, so a sleep is noticed right away
+    scheduler.add_job(lambda: None, "interval", minutes=1, id="heartbeat")
     scheduler.add_job(publish_all, "cron", hour=SCAN_HOURS, minute=0)
     # the "Daily job scan" agent runs at 09:00 and takes about half an hour:
     # pick up the file it writes to inbox/ without waiting for 13:00
