@@ -31,6 +31,12 @@ const string NoActionOnAnyCopy = """
     NOT EXISTS (SELECT 1 FROM applications a2 JOIN job_postings j2 ON j2.job_id = a2.job_id
                 WHERE a2.user_id = @user AND j2.dedupe_key = j.dedupe_key)
     """;
+// When the job first reached our site: the first time any source showed it
+// (a job seen in Techmap last week and in Telegram today is not new today)
+const string SeenAt = "(SELECT min(p.first_seen_at) FROM job_postings p WHERE p.dedupe_key = j.dedupe_key)";
+// ...and how many days ago that was, in Israel time (0 = today, 1 = yesterday)
+const string SeenDaysAgo =
+    "((now() AT TIME ZONE 'Asia/Jerusalem')::date - (" + SeenAt + " AT TIME ZONE 'Asia/Jerusalem')::date)";
 string[] statuses = ["saved", "applied", "interview", "offer", "rejected", "not_relevant"];
 string[] appliedStatuses = ["applied", "interview", "offer", "rejected"];
 
@@ -72,7 +78,7 @@ app.MapGet("/api/job", async (NpgsqlDataSource db, string id) =>
     });
 });
 
-app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, string? q, bool? fresh, bool? junior) =>
+app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, string? q, bool? junior) =>
 {
     var where = new List<string>();
     var args = new DynamicParameters(new { user = UserId });
@@ -95,10 +101,6 @@ app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, 
     {
         where.Add("(j.title ILIKE @q OR COALESCE(j.company_name, c.name) ILIKE @q OR j.city ILIKE @q)");
         args.Add("q", $"%{q.Trim()}%");
-    }
-    if (fresh == true)
-    {
-        where.Add($"m.matched_at >= {TodayStart}");
     }
     if (junior == true)
     {
@@ -124,7 +126,8 @@ app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, 
                   AND (j2.ats_type, coalesce(j2.source_key, '')) <> (j.ats_type, coalesce(j.source_key, ''))
                ) AS also_in,
                j.ats_type AS source, j.source_key, j.status AS job_status, j.first_seen_at, j.posted_at,
-               m.score, m.reason, m.matched_at, (m.matched_at >= {TodayStart}) AS is_new,
+               {SeenAt} AS seen_at, {SeenDaysAgo} AS seen_days_ago,
+               m.score, m.reason, m.matched_at,
                a.status AS app_status, a.notes, a.applied_at, a.updated_at
         FROM job_postings j
         LEFT JOIN companies c ON c.company_id = j.company_id
@@ -133,10 +136,11 @@ app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, 
         WHERE {string.Join(" AND ", where)}
         {(isTodo ? $"ORDER BY j.dedupe_key, {SourcePriority}, m.score DESC" : "")}
         """;
+    // the to-do list goes by the day the job reached the site, newest first, best match first
     var order = isTodo
-        ? "is_new DESC, score DESC, matched_at DESC"
+        ? "seen_days_ago, score DESC, matched_at DESC"
         : "updated_at DESC NULLS LAST, matched_at DESC";
-    var sql = $"SELECT * FROM ({select}) jobs ORDER BY {order} LIMIT 500";
+    var sql = $"SELECT * FROM ({select}) jobs ORDER BY {order} LIMIT 2000";
 
     await using var conn = await db.OpenConnectionAsync();
     var rows = await conn.QueryAsync(sql, args);
@@ -150,7 +154,7 @@ app.MapGet("/api/stats", async (NpgsqlDataSource db) =>
           (SELECT count(DISTINCT j.dedupe_key) FROM job_matches m JOIN job_postings j ON j.job_id = m.job_id
              WHERE m.user_id = @user AND j.status = 'open' AND {NoActionOnAnyCopy}) AS todo,
           (SELECT count(DISTINCT j.dedupe_key) FROM job_matches m JOIN job_postings j ON j.job_id = m.job_id
-             WHERE m.user_id = @user AND j.status = 'open' AND m.matched_at >= {TodayStart}
+             WHERE m.user_id = @user AND j.status = 'open' AND {SeenDaysAgo} = 0
                AND {NoActionOnAnyCopy}) AS new_today,
           (SELECT count(*) FROM applications WHERE user_id = @user AND applied_at IS NOT NULL) AS applied,
           (SELECT count(*) FROM applications WHERE user_id = @user AND applied_at >= {TodayStart}) AS applied_today,

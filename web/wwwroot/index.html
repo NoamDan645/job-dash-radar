@@ -42,6 +42,13 @@
   input[type=search] { flex: 1; min-width: 200px; border: 1px solid var(--line); background: var(--card);
                        color: var(--text); border-radius: 8px; padding: 7px 12px; font: inherit; }
   label.toggle { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .filters .label { font-size: 13px; color: var(--muted); }
+  .chip .n { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .chip.on .n { color: inherit; }
+  .chip.zero { opacity: .55; }
+  .day-head { font-size: 15px; margin: 22px 2px 10px; display: flex; gap: 8px; align-items: baseline; }
+  .day-head:first-child { margin-top: 4px; }
+  .day-head .n { color: var(--muted); font-weight: 400; font-size: 13px; }
   .job { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
          margin-bottom: 10px; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px;
          transition: opacity .25s, transform .25s; }
@@ -132,9 +139,10 @@
     <button class="chip" data-role="ai">AI</button>
     <button class="chip" data-role="embedded">Embedded</button>
     <input type="search" id="q" placeholder="חיפוש לפי תפקיד, חברה או עיר">
-    <label class="toggle"><input type="checkbox" id="fresh"> רק חדשות מהיום</label>
     <label class="toggle" title="רק משרות שיש בהן סימן ברור לג'וניור: Junior בכותרת, רמת כניסה, או עד שנת ניסיון"><input type="checkbox" id="junior"> רק ג'וניור מאושר</label>
   </div>
+  <!-- when the job reached our site; filled in by updateDays() -->
+  <div class="filters" id="days"></div>
 
   <main id="list"></main>
 </div>
@@ -145,7 +153,21 @@ const ROLES = { backend: "Backend", devops: "DevOps", fullstack: "Full Stack", d
                 analyst: "Data Analyst / BI", qa: "QA", ai: "AI", embedded: "Embedded" };
 const STATUS_NAMES = { saved: "נשמרה", applied: "הגשתי", interview: "ראיון", offer: "הצעה",
                        rejected: "נדחיתי", not_relevant: "לא רלוונטי", new: "חזרה לרשימה" };
-const state = { view: "todo", role: "", q: "", fresh: false, junior: false };
+const state = { view: "todo", role: "", q: "", junior: false, day: "", jobs: [] };
+
+// When a job reached our site (the first time any source showed it), in groups of days
+const DAYS = [
+  { id: "0", label: "היום", has: d => d === 0 },
+  { id: "1", label: "אתמול", has: d => d === 1 },
+  { id: "2", label: "שלשום", has: d => d === 2 },
+  { id: "3-6", label: "לפני 3–6 ימים", has: d => d >= 3 && d <= 6 },
+  { id: "7+", label: "לפני שבוע ויותר", has: d => d >= 7 },
+];
+const dayOf = job => DAYS.find(day => day.has(job.seen_days_ago)) || DAYS[DAYS.length - 1];
+function seenText(days) {
+  if (days == null) return null;
+  return days === 0 ? "היום" : days === 1 ? "אתמול" : days === 2 ? "שלשום" : `לפני ${days} ימים`;
+}
 
 // Where a job came from, and how much to trust it
 const KINDS = { official: "רשמי", aggregator: "מאגר משרות", community: "קהילה", agent: "הסוכן שלך" };
@@ -301,16 +323,57 @@ async function loadJobs() {
   const params = new URLSearchParams({ view: state.view });
   if (state.role) params.set("role", state.role);
   if (state.q) params.set("q", state.q);
-  if (state.fresh) params.set("fresh", "true");
   if (state.junior) params.set("junior", "true");
-  const jobs = await api("/api/jobs?" + params);
-  const list = document.getElementById("list");
-  list.replaceChildren(...(jobs.length ? jobs.map(jobCard) : [emptyState()]));
+  state.jobs = await api("/api/jobs?" + params);
+  renderList();
+}
+
+// The day filter works on the jobs already loaded, so switching days is instant
+// and its counts follow the other filters (role, search, junior)
+function renderList() {
+  const jobs = state.day ? state.jobs.filter(job => dayOf(job).id === state.day) : state.jobs;
+  const nodes = [];
+  if (state.view === "todo") {
+    // the to-do list comes newest first: a heading for each group of days
+    let current = null;
+    for (const job of jobs) {
+      const day = dayOf(job);
+      if (day !== current) {
+        current = day;
+        nodes.push(el("h2", { class: "day-head", "data-day": day.id }, `עלו לאתר ${day.label}`,
+                      el("span", { class: "n" })));
+      }
+      nodes.push(jobCard(job));
+    }
+  } else {
+    nodes.push(...jobs.map(jobCard));
+  }
+  document.getElementById("list").replaceChildren(...(nodes.length ? nodes : [emptyState()]));
+  updateDays();
+}
+
+function updateDays() {
+  const counts = Object.fromEntries(DAYS.map(day => [day.id, 0]));
+  state.jobs.forEach(job => counts[dayOf(job).id]++);
+  const chip = (id, label, n) => el("button", {
+    class: "chip" + (state.day === id ? " on" : "") + (n ? "" : " zero"),
+    onclick: () => { state.day = id; renderList(); },
+  }, label, el("span", { class: "n" }, ` ${n}`));
+  document.getElementById("days").replaceChildren(el("span", { class: "label" }, "עלו לאתר:"),
+    chip("", "הכול", state.jobs.length), ...DAYS.map(day => chip(day.id, day.label, counts[day.id])));
+  document.querySelectorAll(".day-head").forEach(head => {
+    const n = counts[head.dataset.day];
+    head.querySelector(".n").textContent = `· ${n} משרות`;
+    head.hidden = n === 0;
+  });
 }
 
 function emptyState() {
+  if (state.day && state.jobs.length) {
+    return el("div", { class: "empty" }, "אין כאן משרות שעלו בימים האלה. אפשר לבחור ימים אחרים או \"הכול\".");
+  }
   const text = {
-    todo: "אין משרות שממתינות לטיפול. משרות חדשות מגיעות אחרי כל סריקה (01:00, 07:00, 13:00, 19:00).",
+    todo: "אין משרות שממתינות לטיפול. סריקה חדשה רצה כל בוקר ב-07:00, והסוכן מוסיף משרות בערבים (ראשון עד חמישי).",
     saved: "עוד לא שמרת משרות.", applied: "עוד לא סימנת הגשות.",
     interview: "עוד אין ראיונות. זה יגיע.", done: "אין כאן כלום.",
   }[state.view];
@@ -328,6 +391,8 @@ async function setStatus(job, status, card, notes) {
   if (card && !stays) {
     card.classList.add("gone");
     setTimeout(() => card.remove(), 250);
+    state.jobs = state.jobs.filter(j => j !== job);
+    updateDays();
   }
   job.app_status = status;
   showToast(`"${job.title}": ${STATUS_NAMES[status]}`, async () => {
@@ -362,9 +427,8 @@ function jobCard(job) {
   const origin = el("div", { class: "meta" }, "מקור: ", sourceChip(job.source, job.source_key),
     also.length ? ` · נמצאה גם ב: ${also.join(", ")}` : null);
 
-  const found = job.matched_at || job.first_seen_at;
   const titleRow = el("div", { class: "title-row" },
-    job.is_new && state.view === "todo" ? el("span", { class: "badge new" }, "חדש היום") : null,
+    job.seen_days_ago === 0 && state.view === "todo" ? el("span", { class: "badge new" }, "חדש היום") : null,
     seniorityTag(job),
     job.job_status === "closed" ? el("span", { class: "badge closed" }, "המשרה ירדה") : null,
     url ? el("a", { class: "title", href: url, target: "_blank", rel: "noopener" }, job.title)
@@ -372,7 +436,8 @@ function jobCard(job) {
 
   const info = el("div", {}, titleRow, meta, origin,
     el("div", { class: "reason" }, [job.reason,
-      job.posted_at ? `פורסמה ${when(job.posted_at)}` : null, found ? `נמצאה ${when(found)}` : null,
+      job.posted_at ? `פורסמה ${when(job.posted_at)}` : null,
+      job.seen_days_ago != null ? `עלתה לאתר ${seenText(job.seen_days_ago)}` : null,
       job.applied_at ? `הוגשה ${when(job.applied_at)}` : null].filter(Boolean).join(" · ")));
 
   const score = job.score != null
@@ -422,8 +487,8 @@ document.getElementById("tabs").addEventListener("click", e => {
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   state.view = b.dataset.view; loadJobs();
 });
-document.querySelectorAll(".chip").forEach(chip => chip.addEventListener("click", () => {
-  document.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === chip));
+document.querySelectorAll(".chip[data-role]").forEach(chip => chip.addEventListener("click", () => {
+  document.querySelectorAll(".chip[data-role]").forEach(x => x.classList.toggle("on", x === chip));
   state.role = chip.dataset.role; loadJobs();
 }));
 let searchTimer;
@@ -431,7 +496,6 @@ document.getElementById("q").addEventListener("input", e => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => { state.q = e.target.value.trim(); loadJobs(); }, 250);
 });
-document.getElementById("fresh").addEventListener("change", e => { state.fresh = e.target.checked; loadJobs(); });
 document.getElementById("junior").addEventListener("change", e => { state.junior = e.target.checked; loadJobs(); });
 document.getElementById("undo").addEventListener("click", async () => {
   document.getElementById("toast").classList.remove("show");

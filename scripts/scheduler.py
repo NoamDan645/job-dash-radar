@@ -1,13 +1,17 @@
-"""Scheduler: every 6 hours, writes a scan note for each company and each source.
+"""Scheduler: once a day, writes a scan note for each company and each source.
 
-    python scripts/scheduler.py                  keep running, scan at 01:00, 07:00, 13:00, 19:00
+    python scripts/scheduler.py                  keep running, scan every day at 07:00
     python scripts/scheduler.py --now            send all the notes once and exit
     python scripts/scheduler.py --now sheet      only some types (comeet, greenhouse, techmap, sheet, excel)
+
+It also watches the inbox/ folder: when a file there changes (the "Daily job scan" agent
+writes its CSV at about 19:30), the Excel files are scanned within two minutes.
 """
 
 import json
 import logging
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pika
@@ -16,10 +20,10 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from db import connect
 from rabbit import connect as connect_rabbit, setup
 
-SCAN_HOURS = "1,7,13,19"
-AGENT_PICKUP_HOUR = 10
+SCAN_HOUR = 7
 TIMEZONE = "Asia/Jerusalem"
-SOURCES_FILE = Path(__file__).resolve().parent.parent / "config" / "sources.json"
+ROOT = Path(__file__).resolve().parent.parent
+SOURCES_FILE = ROOT / "config" / "sources.json"
 
 
 def whole_sources():
@@ -73,13 +77,65 @@ def publish_all(only=None):
     print("Sent:", len(notes), "scan notes")
 
 
-def scanned_recently(hours=5):
+def last_scan_time():
+    """When the daily scan should have run last: today at 07:00, or yesterday if it is not 07:00 yet."""
+    now = datetime.now()
+    slot = now.replace(hour=SCAN_HOUR, minute=0, second=0, microsecond=0)
+    return slot if now >= slot else slot - timedelta(days=1)
+
+
+def missed_daily_scan():
+    """True when the computer was off at 07:00. Techmap is part of every full scan, so its
+    row in scan_runs shows a full scan ran (an Excel-only scan doesn't count)."""
     with connect() as conn:
         row = conn.execute(
-            "SELECT count(*) AS n FROM scan_runs WHERE started_at > now() - make_interval(hours => %s)",
-            (hours,),
+            "SELECT count(*) AS n FROM scan_runs WHERE ats_type = 'techmap' AND started_at >= %s",
+            (last_scan_time().astimezone(),),
         ).fetchone()
-    return row["n"] > 0
+    return row["n"] == 0
+
+
+# --- the inbox/ folder: scan it when a file there changes ---
+
+def inbox_folder():
+    folder = json.loads(SOURCES_FILE.read_text(encoding="utf-8")).get("excel_folder")
+    return ROOT / folder if folder else None
+
+
+def newest_inbox_change():
+    """The time the newest file in inbox/ was last written (seconds), or None."""
+    folder = inbox_folder()
+    if not folder or not folder.is_dir():
+        return None
+    times = [f.stat().st_mtime for f in folder.iterdir()
+             if f.is_file() and f.name != "README.md" and not f.name.startswith("~$")]
+    return max(times, default=None)
+
+
+def last_excel_scan():
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT max(started_at) AS at FROM scan_runs WHERE ats_type = 'excel'"
+        ).fetchone()
+    return row["at"].timestamp() if row["at"] else 0
+
+
+sent_for_change = None
+
+
+def watch_inbox():
+    """Runs every minute. A file changed after the last Excel scan: scan the Excel files,
+    but only once the file is a minute old, so we don't read it while it is being written."""
+    global sent_for_change
+    changed = newest_inbox_change()
+    if changed is None or changed == sent_for_change:
+        return
+    if datetime.now().timestamp() - changed < 60:
+        return
+    if changed > last_excel_scan():
+        print("A file in inbox/ changed, scanning the Excel files")
+        publish_all(["excel"])
+    sent_for_change = changed
 
 
 if __name__ == "__main__":
@@ -90,21 +146,18 @@ if __name__ == "__main__":
         publish_all([arg for arg in sys.argv[1:] if arg != "--now"])
         sys.exit()
 
-    # the computer may have been off at scan time, so catch up on start
-    if not scanned_recently():
+    # the computer may have been off at 07:00, so catch up on start
+    if missed_daily_scan():
         publish_all()
 
     # When the computer sleeps, a wait for the next scan can end hours late, and a scan that
     # is late by more than a second used to be skipped. Now a missed scan runs as soon as the
-    # computer wakes up (once, even if several were missed), up to 6 hours late.
+    # computer wakes up (once, even if it slept through several), up to 20 hours late.
     scheduler = BlockingScheduler(
-        timezone=TIMEZONE, job_defaults={"coalesce": True, "misfire_grace_time": 6 * 3600}
+        timezone=TIMEZONE, job_defaults={"coalesce": True, "misfire_grace_time": 20 * 3600}
     )
-    # wake up every minute to look at the real clock, so a sleep is noticed right away
-    scheduler.add_job(lambda: None, "interval", minutes=1, id="heartbeat")
-    scheduler.add_job(publish_all, "cron", hour=SCAN_HOURS, minute=0)
-    # the "Daily job scan" agent runs at 09:00 and takes about half an hour:
-    # pick up the file it writes to inbox/ without waiting for 13:00
-    scheduler.add_job(publish_all, "cron", hour=AGENT_PICKUP_HOUR, minute=0, args=[["excel"]])
-    print(f"Scheduler running, scans at {SCAN_HOURS}, Excel files also at {AGENT_PICKUP_HOUR} ({TIMEZONE})")
+    # every minute: look at the inbox/ folder, and at the real clock, so a sleep is noticed right away
+    scheduler.add_job(watch_inbox, "interval", minutes=1, id="inbox")
+    scheduler.add_job(publish_all, "cron", hour=SCAN_HOUR, minute=0)
+    print(f"Scheduler running, scans every day at {SCAN_HOUR:02d}:00 ({TIMEZONE}), watching inbox/")
     scheduler.start()
