@@ -97,6 +97,45 @@ BACKEND = word_pattern([
 ])
 
 
+# Seniority, from the title, the level the source gives and the years the text asks for
+SENIOR_TITLE = word_pattern([
+    "senior", "sr", "sr.", "lead", "leader", "staff", "principal", "manager", "management",
+    "head", "director", "architect", "vp", "chief", "expert", "distinguished", "fellow", "iii",
+    "experienced", "vice president", "president", "phd", "בכיר", "בכירה", "ראש צוות", "מנהל",
+    "מנהלת", "ארכיטקט", "מנוסה", "מנוסה/ת",
+])
+JUNIOR_TITLE = word_pattern([
+    "junior", "jr", "jr.", "entry level", "entry-level", "graduate", "new grad", "ג'וניור",
+    "גוניור", "בוגר", "בוגרת", "ללא ניסיון", "מתחיל", "מתחילה",
+])
+STUDENT_TITLE = word_pattern(["student", "intern", "internship", "סטודנט", "סטודנטית"])
+# Levels come from many sources: "Senior", "Entry-level", "ג'וניור (0–2 שנות ניסיון)",
+# or a mix like "junior; senior" (Secret Hunter). A mix with junior counts as junior.
+SENIOR_LEVEL = word_pattern([
+    "senior", "executive", "manager", "director", "architect", "tech lead", "techlead", "lead",
+    "teamleader", "team leader", "principal", "staff", "בכיר",
+])
+JUNIOR_LEVEL = word_pattern([
+    "entry-level", "entry level", "entry", "junior", "student", "intern", "ג'וניור", "סטודנט",
+])
+MID_LEVEL = word_pattern(["intermediate", "mid-level", "mid level", "mid"])
+
+
+def seniority_of(title, level, years):
+    """'senior', 'junior', 'mid' (2 years or a mid level) or 'unknown' (nothing says)."""
+    level = level or ""
+    junior_level = bool(JUNIOR_LEVEL.search(level))
+    if (SENIOR_TITLE.search(title) or (SENIOR_LEVEL.search(level) and not junior_level)
+            or (years is not None and years >= 3)):
+        return "senior"
+    if (JUNIOR_TITLE.search(title) or STUDENT_TITLE.search(title) or junior_level
+            or (years is not None and years <= 1)):
+        return "junior"
+    if years == 2 or MID_LEVEL.search(level):
+        return "mid"
+    return "unknown"
+
+
 def classify_role(title):
     if NOT_TECH.search(title):
         return None
@@ -115,13 +154,29 @@ def html_to_text(raw):
     return re.sub(r"\s+", " ", html.unescape(text))
 
 
+HEBREW_YEARS_RE = re.compile(r"(\d+)(?:\s*(?:[-–]|עד)\s*\d+)?\s*\+?\s*(?:שנות|שנים|שנ['׳])")
+HEBREW_TWO_YEARS_RE = re.compile(r"שנתיים")
+HEBREW_ONE_YEAR_RE = re.compile(r"(?:שנת|שנה)\s+(?:ניסיון|נסיון)|ניסיון\s+של\s+שנה")
+NO_EXPERIENCE_RE = re.compile(
+    r"ללא ניסיון|ללא צורך בניסיון|אין צורך בניסיון|no (?:prior |previous )?experience",
+    re.IGNORECASE,
+)
+
+
 def extract_min_years(text):
-    match = YEARS_RE.search(text or "")
-    if not match:
+    """The years of experience the text asks for, in English or Hebrew: "3+ years",
+    "2-3 שנות ניסיון", "שנתיים", "ללא ניסיון" (0). The first one mentioned wins,
+    since an ad usually opens with its main requirement."""
+    if not text:
         return None
-    years = int(match.group(1))
+    found = [(m.start(), int(m.group(1))) for m in YEARS_RE.finditer(text)]
+    found += [(m.start(), int(m.group(1))) for m in HEBREW_YEARS_RE.finditer(text)]
+    found += [(m.start(), 2) for m in HEBREW_TWO_YEARS_RE.finditer(text)]
+    found += [(m.start(), 1) for m in HEBREW_ONE_YEAR_RE.finditer(text)]
+    found += [(m.start(), 0) for m in NO_EXPERIENCE_RE.finditer(text)]
     # "founded 20 years ago" is not a requirement
-    return years if years <= 15 else None
+    found = [(position, years) for position, years in found if years <= 15]
+    return min(found)[1] if found else None
 
 
 DATE_FORMATS = ["%Y-%m-%d", "%d/%m/%Y", "%d.%m.%Y", "%m/%d/%Y"]
@@ -158,6 +213,7 @@ def finish(job):
     job["title"] = job["title"].strip()
     job["min_years_experience"] = extract_min_years(html_to_text(job["description"]))
     job["role_family"] = classify_role(job["title"])
+    job["seniority"] = seniority_of(job["title"], job["level"], job["min_years_experience"])
     if job["company_id"]:
         job["job_id"] = f"{job['ats_type']}:{job['company_id']}:{job['external_id']}"
     elif job["source_key"]:

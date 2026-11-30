@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.RegularExpressions;
 using Dapper;
 using Npgsql;
 
@@ -39,7 +41,28 @@ app.MapGet("/health", async (NpgsqlDataSource db) =>
     return Results.Ok(new { status = "ok" });
 });
 
-app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, string? q, bool? fresh) =>
+// The job's text for the details panel, as plain text (the page shows it as text, never as HTML)
+app.MapGet("/api/job", async (NpgsqlDataSource db, string id) =>
+{
+    await using var conn = await db.OpenConnectionAsync();
+    var job = await conn.QuerySingleOrDefaultAsync(
+        "SELECT description, level, work_mode, min_years_experience, seniority FROM job_postings WHERE job_id = @id",
+        new { id });
+    if (job is null)
+    {
+        return Results.NotFound();
+    }
+    return Results.Ok(new
+    {
+        description = ToPlainText((string?)job.description),
+        level = (string?)job.level,
+        work_mode = (string?)job.work_mode,
+        min_years_experience = (short?)job.min_years_experience,
+        seniority = (string?)job.seniority,
+    });
+});
+
+app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, string? q, bool? fresh, bool? junior) =>
 {
     var where = new List<string>();
     var args = new DynamicParameters(new { user = UserId });
@@ -67,6 +90,10 @@ app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, 
     {
         where.Add($"m.matched_at >= {TodayStart}");
     }
+    if (junior == true)
+    {
+        where.Add("j.seniority = 'junior'");
+    }
 
     // In the to-do list, the same job from several sources shows once (from the source
     // with the most details), and disappears once I acted on any copy of it.
@@ -79,7 +106,8 @@ app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, 
     var select = $"""
         SELECT {(isTodo ? "DISTINCT ON (j.dedupe_key)" : "")}
                j.job_id, j.title, COALESCE(j.company_name, c.name) AS company, j.city,
-               j.role_family, j.level, j.work_mode, j.min_years_experience, j.url,
+               j.role_family, j.level, j.work_mode, j.min_years_experience, j.seniority, j.url,
+               length(coalesce(j.description, '')) > 50 AS has_description,
                j.ats_type AS source, j.source_key, j.status AS job_status, j.first_seen_at, j.posted_at,
                m.score, m.reason, m.matched_at, (m.matched_at >= {TodayStart}) AS is_new,
                a.status AS app_status, a.notes, a.applied_at, a.updated_at
@@ -160,5 +188,22 @@ app.MapPost("/api/applications", async (NpgsqlDataSource db, ApplicationUpdate u
 });
 
 app.Run();
+
+// Comeet and Greenhouse send HTML: keep its line breaks and list items, drop the tags
+static string ToPlainText(string? html)
+{
+    if (string.IsNullOrWhiteSpace(html))
+    {
+        return "";
+    }
+    var text = Regex.Replace(html, @"<\s*(br|/p|/div|/li|/h\d|/tr)[^>]*>", "\n", RegexOptions.IgnoreCase);
+    text = Regex.Replace(text, @"<\s*li[^>]*>", "• ", RegexOptions.IgnoreCase);
+    text = Regex.Replace(text, @"<[^>]+>", "");
+    text = WebUtility.HtmlDecode(text);
+    text = Regex.Replace(text, @"[ \t ]+", " ");
+    text = Regex.Replace(text, @" ?\n ?", "\n");
+    text = Regex.Replace(text, @"\n{3,}", "\n\n");
+    return text.Trim();
+}
 
 record ApplicationUpdate(string JobId, string Status, string? Notes);

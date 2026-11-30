@@ -126,8 +126,8 @@ def fetch_eyeing(ats_id=None):
     and open only those we have never opened, newest first, at most 400 per scan."""
     # imported here: the matcher's rules decide which pages are worth opening
     from db import connect
-    from matcher import PROFILE, SENIOR_TITLE
-    from normalize import classify_role
+    from matcher import PROFILE
+    from normalize import SENIOR_TITLE, classify_role
 
     sitemap = polite_get("https://eyeing.app/sitemap.xml").text
     with connect() as conn:

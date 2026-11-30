@@ -2,8 +2,8 @@
 
 COLUMNS = [
     "job_id", "company_id", "company_name", "ats_type", "source_key", "external_id", "title",
-    "level", "role_family", "city", "work_mode", "url", "description", "min_years_experience",
-    "posted_at", "content_hash",
+    "level", "role_family", "seniority", "city", "work_mode", "url", "description",
+    "min_years_experience", "posted_at", "content_hash",
 ]
 
 INSERT_SQL = f"""
@@ -60,6 +60,7 @@ def save_scan(conn, ats_type, company_id, jobs, source_key=None):
                 """
                 UPDATE job_postings
                 SET last_seen_at = now(), role_family = %(role_family)s,
+                    seniority = %(seniority)s, min_years_experience = %(min_years_experience)s,
                     posted_at = COALESCE(posted_at, %(posted_at)s)
                 WHERE job_id = %(job_id)s
                 """,

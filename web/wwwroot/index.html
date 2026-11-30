@@ -69,6 +69,20 @@
                    border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
   .notes { flex: 1; min-width: 220px; }
   .empty { text-align: center; color: var(--muted); padding: 60px 0; }
+  .tag { font-size: 11px; padding: 1px 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+  .tag.junior { background: var(--good-soft); color: var(--good); }
+  .tag.mid { background: var(--warn-soft); color: var(--warn); }
+  .tag.senior { background: var(--bad-soft); color: var(--bad); }
+  .tag.unknown { background: var(--line); color: var(--muted); }
+  .details { grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 10px; }
+  .details .facts { font-size: 13px; color: var(--muted); margin-bottom: 8px; display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; }
+  .details .text { white-space: pre-line; font-size: 14px; line-height: 1.6; max-height: 340px; overflow: auto;
+                   background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+  .details .none { font-size: 13px; color: var(--muted); }
+  mark { border-radius: 4px; padding: 0 3px; font-weight: 600; }
+  mark.good { background: var(--good-soft); color: var(--good); }
+  mark.warn { background: var(--warn-soft); color: var(--warn); }
+  mark.bad { background: var(--bad-soft); color: var(--bad); }
   #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text);
            color: var(--bg); padding: 10px 16px; border-radius: 10px; display: none; gap: 14px; align-items: center;
            box-shadow: 0 6px 24px rgba(0,0,0,.2); }
@@ -113,6 +127,7 @@
     <button class="chip" data-role="embedded">Embedded</button>
     <input type="search" id="q" placeholder="חיפוש לפי תפקיד, חברה או עיר">
     <label class="toggle"><input type="checkbox" id="fresh"> רק חדשות מהיום</label>
+    <label class="toggle" title="רק משרות שיש בהן סימן ברור לג'וניור: Junior בכותרת, רמת כניסה, או עד שנת ניסיון"><input type="checkbox" id="junior"> רק ג'וניור מאושר</label>
   </div>
 
   <main id="list"></main>
@@ -124,7 +139,65 @@ const ROLES = { backend: "Backend", devops: "DevOps", fullstack: "Full Stack", d
                 analyst: "Data Analyst / BI", qa: "QA", ai: "AI", embedded: "Embedded" };
 const STATUS_NAMES = { saved: "נשמרה", applied: "הגשתי", interview: "ראיון", offer: "הצעה",
                        rejected: "נדחיתי", not_relevant: "לא רלוונטי", new: "חזרה לרשימה" };
-const state = { view: "todo", role: "", q: "", fresh: false };
+const state = { view: "todo", role: "", q: "", fresh: false, junior: false };
+
+// Seniority tag: what we know about the experience a job asks for
+function seniorityTag(job) {
+  const years = job.min_years_experience;
+  const [cls, text] = {
+    junior: ["junior", years === 0 ? "ג'וניור ✓ ללא ניסיון" : "ג'וניור ✓"],
+    mid: ["mid", years === 2 ? "דורש 2 שנים" : "רמת Mid"],
+    senior: ["senior", years != null ? `סניור · ${years} שנים` : "סניור"],
+  }[job.seniority] || ["unknown", "ותק לא ידוע"];
+  return el("span", { class: "tag " + cls }, text);
+}
+
+// Words in a job's text that tell its seniority, marked in green / amber / red
+const YEARS_RE = String.raw`(\d+)\s*(?:[-–]\s*\d+\s*)?\+?\s*(?:years?|שנות|שנים)|שנתיים|שנת ניסיון`;
+const SENIOR_RE = String.raw`(?<![a-z])(?:senior|lead|staff|principal|architect|manager)(?![a-z])|בכיר|ראש צוות|מנוסה`;
+const JUNIOR_RE = String.raw`(?<![a-z])(?:junior|jr|entry[- ]level|graduate|new grad|student|intern|internship)(?![a-z])|no (?:prior |previous )?experience|ג'וניור|ללא ניסיון|בוגר|סטודנט`;
+const MARKS = new RegExp(`(${YEARS_RE})|(${SENIOR_RE})|(${JUNIOR_RE})`, "gi");
+
+function highlighted(text) {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(MARKS)) {
+    out.push(text.slice(last, m.index));
+    let cls = "good";
+    if (m[1]) {
+      const years = m[2] ? Number(m[2]) : (m[1].includes("שנתיים") ? 2 : 1);
+      cls = years >= 3 ? "bad" : years === 2 ? "warn" : "good";
+    } else if (m[3]) {
+      cls = "bad";
+    }
+    out.push(el("mark", { class: cls }, m[0]));
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out;
+}
+
+async function toggleDetails(job, card, button) {
+  const open = card.querySelector(".details");
+  if (open) {
+    open.remove();
+    button.textContent = "פרטים ▾";
+    return;
+  }
+  button.textContent = "הסתר ▴";
+  const panel = el("div", { class: "details" }, el("div", { class: "none" }, "טוען…"));
+  card.append(panel);
+  const d = await api("/api/job?id=" + encodeURIComponent(job.job_id));
+  const facts = el("div", { class: "facts" }, seniorityTag(d),
+    d.min_years_experience != null ? `שנות ניסיון שזוהו: ${d.min_years_experience}` : null,
+    d.level ? `רמה לפי המקור: ${d.level}` : null,
+    d.work_mode ? `אופן עבודה: ${d.work_mode}` : null);
+  const body = d.description
+    ? el("div", { class: "text" }, highlighted(d.description))
+    : el("div", { class: "none" },
+        "אין תיאור במקור הזה, רק כותרת ולינק. כדי לבדוק את הוותק צריך לפתוח את המודעה.");
+  panel.replaceChildren(facts, body);
+}
 const dateFmt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
 const timeFmt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
 let undoAction = null, toastTimer = null;
@@ -178,6 +251,7 @@ async function loadJobs() {
   if (state.role) params.set("role", state.role);
   if (state.q) params.set("q", state.q);
   if (state.fresh) params.set("fresh", "true");
+  if (state.junior) params.set("junior", "true");
   const jobs = await api("/api/jobs?" + params);
   const list = document.getElementById("list");
   list.replaceChildren(...(jobs.length ? jobs.map(jobCard) : [emptyState()]));
@@ -240,6 +314,7 @@ function jobCard(job) {
   const found = job.matched_at || job.first_seen_at;
   const titleRow = el("div", { class: "title-row" },
     job.is_new && state.view === "todo" ? el("span", { class: "badge new" }, "חדש היום") : null,
+    seniorityTag(job),
     job.job_status === "closed" ? el("span", { class: "badge closed" }, "המשרה ירדה") : null,
     url ? el("a", { class: "title", href: url, target: "_blank", rel: "noopener" }, job.title)
         : el("span", { class: "title" }, job.title));
@@ -258,6 +333,8 @@ function jobCard(job) {
     el("button", { class: "btn " + cls, onclick: () => setStatus(job, status, card) }, label);
 
   const actions = el("div", { class: "actions" });
+  const detailsButton = el("button", { class: "btn quiet" }, "פרטים ▾");
+  detailsButton.addEventListener("click", () => toggleDetails(job, card, detailsButton));
   if (state.view === "todo") {
     actions.append(open, btn("הגשתי ✓", "applied", "good"), btn("שמור לאחר כך", "saved"),
                    btn("לא רלוונטי", "not_relevant", "quiet"));
@@ -279,6 +356,7 @@ function jobCard(job) {
     }));
   }
 
+  actions.append(detailsButton);
   card.append(info, score, actions);
   return card;
 }
@@ -303,6 +381,7 @@ document.getElementById("q").addEventListener("input", e => {
   searchTimer = setTimeout(() => { state.q = e.target.value.trim(); loadJobs(); }, 250);
 });
 document.getElementById("fresh").addEventListener("change", e => { state.fresh = e.target.checked; loadJobs(); });
+document.getElementById("junior").addEventListener("change", e => { state.junior = e.target.checked; loadJobs(); });
 document.getElementById("undo").addEventListener("click", async () => {
   document.getElementById("toast").classList.remove("show");
   if (undoAction) await undoAction();
