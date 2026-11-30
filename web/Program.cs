@@ -52,6 +52,15 @@ app.MapGet("/api/job", async (NpgsqlDataSource db, string id) =>
     {
         return Results.NotFound();
     }
+    // every source this job was found in (same company + title), with its own link
+    var copies = await conn.QueryAsync(
+        """
+        SELECT ats_type AS source, source_key, url, first_seen_at, posted_at, status
+        FROM job_postings
+        WHERE dedupe_key = (SELECT dedupe_key FROM job_postings WHERE job_id = @id)
+        ORDER BY first_seen_at
+        """,
+        new { id });
     return Results.Ok(new
     {
         description = ToPlainText((string?)job.description),
@@ -59,6 +68,7 @@ app.MapGet("/api/job", async (NpgsqlDataSource db, string id) =>
         work_mode = (string?)job.work_mode,
         min_years_experience = (short?)job.min_years_experience,
         seniority = (string?)job.seniority,
+        copies = copies.Select(c => (IDictionary<string, object>)c),
     });
 });
 
@@ -108,6 +118,11 @@ app.MapGet("/api/jobs", async (NpgsqlDataSource db, string? view, string? role, 
                j.job_id, j.title, COALESCE(j.company_name, c.name) AS company, j.city,
                j.role_family, j.level, j.work_mode, j.min_years_experience, j.seniority, j.url,
                length(coalesce(j.description, '')) > 50 AS has_description,
+               (SELECT array_agg(DISTINCT j2.ats_type || coalesce(':' || j2.source_key, ''))
+                FROM job_postings j2
+                WHERE j2.dedupe_key = j.dedupe_key AND j2.status = 'open' AND j2.job_id <> j.job_id
+                  AND (j2.ats_type, coalesce(j2.source_key, '')) <> (j.ats_type, coalesce(j.source_key, ''))
+               ) AS also_in,
                j.ats_type AS source, j.source_key, j.status AS job_status, j.first_seen_at, j.posted_at,
                m.score, m.reason, m.matched_at, (m.matched_at >= {TodayStart}) AS is_new,
                a.status AS app_status, a.notes, a.applied_at, a.updated_at

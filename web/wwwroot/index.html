@@ -79,6 +79,12 @@
   .details .text { white-space: pre-line; font-size: 14px; line-height: 1.6; max-height: 340px; overflow: auto;
                    background: var(--bg); border-radius: 8px; padding: 10px 12px; }
   .details .none { font-size: 13px; color: var(--muted); }
+  .src { font-size: 12px; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line); cursor: help; white-space: nowrap; }
+  .src.official { border-color: var(--good); color: var(--good); }
+  .src.aggregator { border-color: var(--accent); color: var(--accent); }
+  .src.community, .src.agent { border-color: var(--warn); color: var(--warn); }
+  .sources { margin: 0 0 10px; padding: 0; list-style: none; font-size: 13px; }
+  .sources li { margin: 3px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   mark { border-radius: 4px; padding: 0 3px; font-weight: 600; }
   mark.good { background: var(--good-soft); color: var(--good); }
   mark.warn { background: var(--warn-soft); color: var(--warn); }
@@ -141,6 +147,42 @@ const STATUS_NAMES = { saved: "נשמרה", applied: "הגשתי", interview: "�
                        rejected: "נדחיתי", not_relevant: "לא רלוונטי", new: "חזרה לרשימה" };
 const state = { view: "todo", role: "", q: "", fresh: false, junior: false };
 
+// Where a job came from, and how much to trust it
+const KINDS = { official: "רשמי", aggregator: "מאגר משרות", community: "קהילה", agent: "הסוכן שלך" };
+function sourceInfo(source, key) {
+  switch (source) {
+    case "comeet":
+    case "greenhouse":
+      return { name: source === "comeet" ? "Comeet" : "Greenhouse", kind: "official",
+               note: "ישירות ממערכת הגיוס של החברה. משרה שנסגרת יורדת מכאן, ולכן זה המקור הכי אמין." };
+    case "techmap":
+      return { name: "Techmap", kind: "aggregator",
+               note: "רשימה יומית של פרויקט Techmap, שמרכז משרות של חברות ישראליות. הלינק מוביל לרוב ללינקדאין." };
+    case "eyeing":
+      return { name: "Eyeing", kind: "aggregator",
+               note: "אתר שמרכז משרות פיתוח בישראל. כדי להגיש דרכו צריך להתחבר עם Google." };
+    case "telegram":
+      return { name: "טלגרם · Goozali", kind: "community",
+               note: "סיכום יומי בערוצי הטלגרם של Goozali. משרה לא יורדת משם כשהיא נסגרת, אז כדאי לבדוק שהיא עדיין פתוחה." };
+    case "sheet":
+      return { name: key === "secrethunter" ? "Secret Hunter" : `גיליון ${key}`, kind: "community",
+               note: "טבלה קהילתית של משרות לג'וניורים. לפעמים נשארות בה משרות ישנות." };
+    case "excel":
+      return { name: "הסוכן / קובץ אקסל", kind: "agent",
+               note: "מקובץ בתיקיית inbox: הסוכן שלך (פייסבוק, לינקדאין, דרושים) או קובץ שהוספת." };
+    default:
+      return { name: source, kind: "aggregator", note: "" };
+  }
+}
+function sourceChip(source, key) {
+  const info = sourceInfo(source, key);
+  return el("span", { class: "src " + info.kind, title: info.note }, `${info.name} · ${KINDS[info.kind]}`);
+}
+function sourceName(tag) {
+  const [source, key] = tag.split(":");
+  return sourceInfo(source, key).name;
+}
+
 // Seniority tag: what we know about the experience a job asks for
 function seniorityTag(job) {
   const years = job.min_years_experience;
@@ -192,11 +234,20 @@ async function toggleDetails(job, card, button) {
     d.min_years_experience != null ? `שנות ניסיון שזוהו: ${d.min_years_experience}` : null,
     d.level ? `רמה לפי המקור: ${d.level}` : null,
     d.work_mode ? `אופן עבודה: ${d.work_mode}` : null);
+  const sources = el("ul", { class: "sources" },
+    (d.copies || []).map(c => {
+      const link = safeUrl(c.url);
+      return el("li", {}, sourceChip(c.source, c.source_key),
+        el("span", { class: "meta" }, [`נמצאה ${when(c.first_seen_at)}`,
+          c.posted_at ? `פורסמה ${when(c.posted_at)}` : null,
+          c.status === "closed" ? "ירדה מהמקור" : null].filter(Boolean).join(" · ")),
+        link ? el("a", { href: link, target: "_blank", rel: "noopener" }, `לינק (${host(link)}) ↗`) : null);
+    }));
   const body = d.description
     ? el("div", { class: "text" }, highlighted(d.description))
     : el("div", { class: "none" },
         "אין תיאור במקור הזה, רק כותרת ולינק. כדי לבדוק את הוותק צריך לפתוח את המודעה.");
-  panel.replaceChildren(facts, body);
+  panel.replaceChildren(facts, el("div", { class: "none" }, "נמצאה במקורות:"), sources, body);
 }
 const dateFmt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
 const timeFmt = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
@@ -301,15 +352,15 @@ function showToast(text, undo) {
 function jobCard(job) {
   const url = safeUrl(job.url);
   const card = el("article", { class: "job" });
-  const source = job.source === "sheet" ? `גיליון: ${job.source_key}`
-               : job.source === "excel" ? "קובץ אקסל"
-               : job.source === "telegram" ? "טלגרם (Goozali)"
-               : job.source === "eyeing" ? "Eyeing (צריך להתחבר עם Google כדי להגיש)" : null;
   const metaParts = [job.company, job.city, ROLES[job.role_family], job.level, job.work_mode,
                      job.min_years_experience != null ? `${job.min_years_experience} שנות ניסיון` : null,
-                     host(job.url), source].filter(Boolean);
+                     host(job.url) ? `לינק ל-${host(job.url)}` : null].filter(Boolean);
   const meta = el("div", { class: "meta" });
   metaParts.forEach((part, i) => { if (i) meta.append(el("span", { class: "sep" }, "·")); meta.append(part); });
+
+  const also = (job.also_in || []).map(sourceName);
+  const origin = el("div", { class: "meta" }, "מקור: ", sourceChip(job.source, job.source_key),
+    also.length ? ` · נמצאה גם ב: ${also.join(", ")}` : null);
 
   const found = job.matched_at || job.first_seen_at;
   const titleRow = el("div", { class: "title-row" },
@@ -319,7 +370,7 @@ function jobCard(job) {
     url ? el("a", { class: "title", href: url, target: "_blank", rel: "noopener" }, job.title)
         : el("span", { class: "title" }, job.title));
 
-  const info = el("div", {}, titleRow, meta,
+  const info = el("div", {}, titleRow, meta, origin,
     el("div", { class: "reason" }, [job.reason,
       job.posted_at ? `פורסמה ${when(job.posted_at)}` : null, found ? `נמצאה ${when(found)}` : null,
       job.applied_at ? `הוגשה ${when(job.applied_at)}` : null].filter(Boolean).join(" · ")));
