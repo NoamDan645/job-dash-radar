@@ -123,7 +123,9 @@ EYEING_MAX_PAGES_PER_SCAN = 400
 def fetch_eyeing(ats_id=None):
     """eyeing.app lists ~5,000 jobs. Its robots.txt allows the job pages but not its API, so:
     read the sitemap (one request), guess from each address's title whether the job may fit,
-    and open only those we have never opened, newest first, at most 400 per scan."""
+    and open only those we have never opened, newest first, at most 400 per scan.
+    Job pages show no publish date, but the numbers in the addresses only grow: a job whose
+    number is above every number we opened before was added since the last scan."""
     # imported here: the matcher's rules decide which pages are worth opening
     from db import connect
     from matcher import PROFILE
@@ -142,10 +144,12 @@ def fetch_eyeing(ats_id=None):
         if classify_role(title) in PROFILE["roles"]:
             candidates.append((int(job_id), url))
 
+    newest_before = max((int(i) for i in opened_before), default=None)
     pages = []
     for job_id, url in sorted(candidates, reverse=True)[:EYEING_MAX_PAGES_PER_SCAN]:
         try:
-            pages.append({"id": str(job_id), "url": url, "html": polite_get(url).text})
+            pages.append({"id": str(job_id), "url": url, "html": polite_get(url).text,
+                          "is_new": newest_before is not None and job_id > newest_before})
         except requests.HTTPError:
             continue  # removed since the sitemap was built
     print(f"Eyeing: {len(candidates)} pages to open, opened {len(pages)}")

@@ -5,7 +5,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-ATS_TYPES = ["comeet", "greenhouse", "techmap", "sheet", "excel", "telegram", "eyeing"]
+# "linkcheck" is not a source: it opens the links of feed jobs to see if they closed
+ATS_TYPES = ["comeet", "greenhouse", "techmap", "sheet", "excel", "telegram", "eyeing", "linkcheck"]
 RETRY_DELAY_MS = 60_000
 
 

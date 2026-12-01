@@ -62,6 +62,14 @@
   .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
   .badge.new { background: var(--accent-soft); color: var(--accent); }
   .badge.closed { background: var(--bad-soft); color: var(--bad); }
+  .badge.repost { background: var(--warn-soft); color: var(--warn); cursor: help; }
+  .badge.follow { background: var(--accent-soft); color: var(--accent); }
+  .job.closed { opacity: .62; }
+  .job.closed .title { text-decoration: line-through; text-decoration-thickness: 1px; }
+  .btn.on { color: var(--accent); border-color: var(--accent); }
+  .follows { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .follows .f { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+  .follows .f b { display: block; font-size: 14px; }
   .score { align-self: start; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px;
            border-radius: 8px; padding: 4px 10px; background: var(--good-soft); color: var(--good); }
   .score.mid { background: var(--warn-soft); color: var(--warn); }
@@ -112,7 +120,8 @@
       <div class="sub" id="lastScan">טוען…</div>
     </div>
     <div class="stats">
-      <div class="stat accent"><b id="s-new">–</b><span>חדשות היום</span></div>
+      <div class="stat accent"><b id="s-week">–</b><span>פורסמו בשבוע האחרון</span></div>
+      <div class="stat"><b id="s-new">–</b><span>הגיעו היום</span></div>
       <div class="stat"><b id="s-todo">–</b><span>ממתינות לטיפול</span></div>
       <div class="stat"><b id="s-applied-today">–</b><span>הגשתי היום</span></div>
       <div class="stat"><b id="s-applied">–</b><span>הגשתי בסך הכול</span></div>
@@ -126,6 +135,7 @@
     <button data-view="applied">הגשתי<span class="count" id="c-waiting"></span></button>
     <button data-view="interview">ראיונות<span class="count" id="c-interviews"></span></button>
     <button data-view="done">נדחו / לא רלוונטי<span class="count" id="c-done"></span></button>
+    <button data-view="following">חברות במעקב<span class="count" id="c-following"></span></button>
   </nav>
 
   <div class="filters">
@@ -141,8 +151,9 @@
     <input type="search" id="q" placeholder="חיפוש לפי תפקיד, חברה או עיר">
     <label class="toggle" title="רק משרות שיש בהן סימן ברור לג'וניור: Junior בכותרת, רמת כניסה, או עד שנת ניסיון"><input type="checkbox" id="junior"> רק ג'וניור מאושר</label>
   </div>
-  <!-- when the job reached our site; filled in by updateDays() -->
+  <!-- how long ago the job was published; filled in by updateDays() -->
   <div class="filters" id="days"></div>
+  <div class="follows" id="follows"></div>
 
   <main id="list"></main>
 </div>
@@ -153,17 +164,24 @@ const ROLES = { backend: "Backend", devops: "DevOps", fullstack: "Full Stack", d
                 analyst: "Data Analyst / BI", qa: "QA", ai: "AI", embedded: "Embedded" };
 const STATUS_NAMES = { saved: "נשמרה", applied: "הגשתי", interview: "ראיון", offer: "הצעה",
                        rejected: "נדחיתי", not_relevant: "לא רלוונטי", new: "חזרה לרשימה" };
-const state = { view: "todo", role: "", q: "", junior: false, day: "", jobs: [] };
+// Lists that go by publish date: by default only jobs published in the last 7 days
+const BY_AGE = ["todo", "following"];
+const state = { view: "todo", role: "", q: "", junior: false, day: "week", jobs: [] };
 
-// When a job reached our site (the first time any source showed it), in groups of days
+// How long ago the job was first published (the earliest date any source gave), in groups
 const DAYS = [
   { id: "0", label: "היום", has: d => d === 0 },
   { id: "1", label: "אתמול", has: d => d === 1 },
-  { id: "2", label: "שלשום", has: d => d === 2 },
-  { id: "3-6", label: "לפני 3–6 ימים", has: d => d >= 3 && d <= 6 },
-  { id: "7+", label: "לפני שבוע ויותר", has: d => d >= 7 },
+  { id: "2-7", label: "לפני 2–7 ימים", has: d => d >= 2 && d <= 7 },
+  { id: "8-30", label: "לפני 8–30 ימים", has: d => d >= 8 && d <= 30 },
+  { id: "31+", label: "לפני יותר מחודש", has: d => d > 30 },
+  { id: "?", label: "תאריך פרסום לא ידוע", has: d => d == null },
 ];
-const dayOf = job => DAYS.find(day => day.has(job.seen_days_ago)) || DAYS[DAYS.length - 1];
+// the default filter: several groups together
+const WEEK = { id: "week", label: "שבוע אחרון", has: d => d != null && d <= 7 };
+const dayOf = job => DAYS.find(day => day.has(job.posted_days_ago));
+const inFilter = job => !state.day
+  || (state.day === "week" ? WEEK.has(job.posted_days_ago) : dayOf(job).id === state.day);
 function seenText(days) {
   if (days == null) return null;
   return days === 0 ? "היום" : days === 1 ? "אתמול" : days === 2 ? "שלשום" : `לפני ${days} ימים`;
@@ -308,7 +326,8 @@ async function api(path, options) {
 async function loadStats() {
   const s = await api("/api/stats");
   const set = (id, v) => document.getElementById(id).textContent = v;
-  set("s-new", s.new_today); set("s-todo", s.todo); set("s-applied-today", s.applied_today);
+  set("s-week", s.fresh_week); set("s-new", s.new_today); set("s-todo", s.todo);
+  set("c-following", s.following || ""); set("s-applied-today", s.applied_today);
   set("s-applied", s.applied); set("s-interviews", s.interviews);
   set("c-todo", s.todo); set("c-saved", s.saved || ""); set("c-waiting", s.waiting || "");
   set("c-interviews", s.interviews || ""); set("c-done", s.done || "");
@@ -326,22 +345,24 @@ async function loadJobs() {
   if (state.junior) params.set("junior", "true");
   state.jobs = await api("/api/jobs?" + params);
   renderList();
+  loadFollows();
 }
 
 // The day filter works on the jobs already loaded, so switching days is instant
 // and its counts follow the other filters (role, search, junior)
 function renderList() {
-  const jobs = state.day ? state.jobs.filter(job => dayOf(job).id === state.day) : state.jobs;
+  const byAge = BY_AGE.includes(state.view);
+  const jobs = byAge ? state.jobs.filter(inFilter) : state.jobs;
   const nodes = [];
-  if (state.view === "todo") {
-    // the to-do list comes newest first: a heading for each group of days
+  if (byAge) {
+    // newest first: a heading for each group of days
     let current = null;
     for (const job of jobs) {
       const day = dayOf(job);
       if (day !== current) {
         current = day;
-        nodes.push(el("h2", { class: "day-head", "data-day": day.id }, `עלו לאתר ${day.label}`,
-                      el("span", { class: "n" })));
+        nodes.push(el("h2", { class: "day-head", "data-day": day.id },
+                      day.id === "?" ? day.label : `פורסמו ${day.label}`, el("span", { class: "n" })));
       }
       nodes.push(jobCard(job));
     }
@@ -353,29 +374,73 @@ function renderList() {
 }
 
 function updateDays() {
+  const days = document.getElementById("days");
+  if (!BY_AGE.includes(state.view)) { days.replaceChildren(); return; }
   const counts = Object.fromEntries(DAYS.map(day => [day.id, 0]));
-  state.jobs.forEach(job => counts[dayOf(job).id]++);
+  const closed = Object.fromEntries(DAYS.map(day => [day.id, 0]));
+  state.jobs.forEach(job => { counts[dayOf(job).id]++; if (job.closed) closed[dayOf(job).id]++; });
   const chip = (id, label, n) => el("button", {
     class: "chip" + (state.day === id ? " on" : "") + (n ? "" : " zero"),
     onclick: () => { state.day = id; renderList(); },
   }, label, el("span", { class: "n" }, ` ${n}`));
-  document.getElementById("days").replaceChildren(el("span", { class: "label" }, "עלו לאתר:"),
-    chip("", "הכול", state.jobs.length), ...DAYS.map(day => chip(day.id, day.label, counts[day.id])));
+  days.replaceChildren(el("span", { class: "label" }, "פורסמו:"),
+    chip("week", WEEK.label, state.jobs.filter(job => WEEK.has(job.posted_days_ago)).length),
+    ...DAYS.map(day => chip(day.id, day.label, counts[day.id])), chip("", "הכול", state.jobs.length));
   document.querySelectorAll(".day-head").forEach(head => {
-    const n = counts[head.dataset.day];
-    head.querySelector(".n").textContent = `· ${n} משרות`;
+    const id = head.dataset.day, n = counts[id];
+    head.querySelector(".n").textContent = `· ${n} משרות` + (closed[id] ? `, ${closed[id]} מהן נסגרו` : "");
     head.hidden = n === 0;
   });
 }
 
+// The companies I follow: on the "following" tab, a card for each, above its jobs
+const boardName = board => board === "comeet" ? "Comeet" : "Greenhouse";
+async function loadFollows() {
+  const box = document.getElementById("follows");
+  if (state.view !== "following") { box.replaceChildren(); return; }
+  const follows = await api("/api/follows");
+  box.replaceChildren(...follows.map(f => el("div", { class: "f" }, el("b", {}, f.name),
+    f.board ? `נסרקת ישירות מ-${boardName(f.board)} כל ערב`
+            : "מחפשים את המשרות שלה בכל המקורות, והסוכן בודק את אתר הקריירה שלה",
+    ` · ${f.open_jobs} משרות פתוחות `,
+    el("button", { class: "btn quiet", onclick: () => unfollow(f.company_key, f.name) }, "הפסק לעקוב"))));
+}
+
+async function follow(job) {
+  if (job.followed) return unfollow(job.company_key, job.company);
+  const r = await api("/api/follows", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId: job.job_id }),
+  });
+  showToast(r.board
+    ? `עוקב אחרי ${r.name}: מהסריקה הבאה נקראות כל המשרות שלה ישירות מ-${boardName(r.board)}`
+    : `עוקב אחרי ${r.name}: המשרות שלה יסומנו ★ ויופיעו בלשונית "חברות במעקב"`,
+    () => unfollow(r.company_key, r.name, true));
+  markFollowed(r.company_key, true);
+  loadStats();
+}
+
+async function unfollow(key, name, quiet) {
+  await api("/api/follows?key=" + encodeURIComponent(key), { method: "DELETE" });
+  if (!quiet) showToast(`הפסקת לעקוב אחרי ${name}`, null);
+  markFollowed(key, false);
+  loadStats();
+  if (state.view === "following") refresh();
+}
+
+function markFollowed(key, on) {
+  state.jobs.forEach(job => { if (job.company_key === key) job.followed = on; });
+  renderList();
+}
+
 function emptyState() {
-  if (state.day && state.jobs.length) {
-    return el("div", { class: "empty" }, "אין כאן משרות שעלו בימים האלה. אפשר לבחור ימים אחרים או \"הכול\".");
+  if (BY_AGE.includes(state.view) && state.day && state.jobs.length) {
+    return el("div", { class: "empty" }, "אין כאן משרות שפורסמו בימים האלה. אפשר לבחור ימים אחרים או \"הכול\".");
   }
   const text = {
     todo: "אין משרות שממתינות לטיפול. סריקה חדשה רצה כל ערב ב-19:00, או ברגע שהמחשב נפתח, והסוכן מוסיף משרות באותה שעה (ראשון עד חמישי).",
     saved: "עוד לא שמרת משרות.", applied: "עוד לא סימנת הגשות.",
     interview: "עוד אין ראיונות. זה יגיע.", done: "אין כאן כלום.",
+    following: "עוד לא עקבת אחרי חברות. בכל משרה יש כפתור ☆ שמוסיף את החברה שלה למעקב.",
   }[state.view];
   return el("div", { class: "empty" }, text);
 }
@@ -414,9 +479,14 @@ function showToast(text, undo) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 6000);
 }
 
+function repostNote(job) {
+  return `המשרה פורסמה שוב או חזרה אחרי שנסגרה. פורסמה לראשונה ${job.posted_on ? when(job.posted_on) : "בתאריך לא ידוע"}, `
+    + `הגיעה לאתר לראשונה ${when(job.seen_at)}. משרה שחוזרת שוב ושוב יכולה להיות משרה שקשה לאייש, או מודעה שמרעננים.`;
+}
+
 function jobCard(job) {
   const url = safeUrl(job.url);
-  const card = el("article", { class: "job" });
+  const card = el("article", { class: "job" + (job.closed ? " closed" : "") });
   const metaParts = [job.company, job.city, ROLES[job.role_family], job.level, job.work_mode,
                      job.min_years_experience != null ? `${job.min_years_experience} שנות ניסיון` : null,
                      host(job.url) ? `לינק ל-${host(job.url)}` : null].filter(Boolean);
@@ -428,15 +498,18 @@ function jobCard(job) {
     also.length ? ` · נמצאה גם ב: ${also.join(", ")}` : null);
 
   const titleRow = el("div", { class: "title-row" },
-    job.seen_days_ago === 0 && state.view === "todo" ? el("span", { class: "badge new" }, "חדש היום") : null,
+    job.posted_days_ago === 0 && !job.closed && state.view === "todo"
+      ? el("span", { class: "badge new" }, "פורסמה היום") : null,
+    job.closed ? el("span", { class: "badge closed" }, `נסגרה · ${job.company || "חברה לא ידועה"}`) : null,
+    job.followed ? el("span", { class: "badge follow" }, "★ חברה במעקב") : null,
+    job.reposted ? el("span", { class: "badge repost", title: repostNote(job) }, "↻ פורסמה שוב") : null,
     seniorityTag(job),
-    job.job_status === "closed" ? el("span", { class: "badge closed" }, "המשרה ירדה") : null,
     url ? el("a", { class: "title", href: url, target: "_blank", rel: "noopener" }, job.title)
         : el("span", { class: "title" }, job.title));
 
   const info = el("div", {}, titleRow, meta, origin,
     el("div", { class: "reason" }, [job.reason,
-      job.posted_at ? `פורסמה ${when(job.posted_at)}` : null,
+      job.posted_on ? `פורסמה ${when(job.posted_on)}` : "תאריך פרסום לא ידוע",
       job.seen_days_ago != null ? `עלתה לאתר ${seenText(job.seen_days_ago)}` : null,
       job.applied_at ? `הוגשה ${when(job.applied_at)}` : null].filter(Boolean).join(" · ")));
 
@@ -472,6 +545,12 @@ function jobCard(job) {
     }));
   }
 
+  if (job.company_key) {
+    actions.append(el("button", {
+      class: "btn quiet" + (job.followed ? " on" : ""), onclick: () => follow(job),
+      title: "החברה תופיע בלשונית \"חברות במעקב\" עם כל המשרות שלה, והסוכן יבדוק את אתר הקריירה שלה",
+    }, job.followed ? "★ במעקב" : `☆ עקוב אחרי ${job.company || "החברה"}`));
+  }
   actions.append(detailsButton);
   card.append(info, score, actions);
   return card;

@@ -121,10 +121,11 @@ services:
     <<: *python
     command: python scripts/worker.py eyeing
 
-  # Google Sheets, the Excel folder (inbox/) and public Telegram channels
+  # Google Sheets, the Excel folder (inbox/), public Telegram channels,
+  # and the daily check of their links (is the job still open?)
   worker-tables:
     <<: *python
-    command: python scripts/worker.py sheet excel telegram
+    command: python scripts/worker.py sheet excel telegram linkcheck
 
   # the site: http://localhost:8080
   web:

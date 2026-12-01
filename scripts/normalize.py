@@ -3,7 +3,7 @@
 import hashlib
 import html
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 YEARS_RE = re.compile(r"(\d+)(?:\s*[-–]\s*\d+)?\+?\s*years?", re.IGNORECASE)
 
@@ -310,6 +310,10 @@ COLUMN_ALIASES = {
     "level": ["level", "seniority", "experience level", "רמה", "ותק", "רמת ניסיון"],
     "posted": ["date", "posted", "posted time", "posted date", "date posted", "publish date",
                "תאריך", "תאריך פרסום", "פורסם"],
+    # "open" or "closed": the daily agent checks whether each job is still open
+    "status": ["status", "job status", "סטטוס", "מצב"],
+    # the day the agent found the job (not its publish date)
+    "found": ["found_date", "found date", "found", "נמצא", "תאריך מציאה"],
 }
 
 
@@ -386,6 +390,7 @@ def table_row_to_job(row, columns, source, ats_type):
         "url": url,
         "description": get("description"),
         "posted_at": parse_date(get("posted")),
+        "is_closed": (get("status") or "").lower() in ("closed", "סגורה", "סגור"),
     })]
 
 
@@ -459,6 +464,8 @@ def normalize_eyeing(pages, company=None):
             "url": page["url"],
             "description": fields["Requirements"],
             "is_closed": (fields["Status"] or "active") != "active",
+            # added to Eyeing since the last scan (see fetch_eyeing); older ones stay unknown
+            "posted_at": date.today() if page.get("is_new") else None,
         }))
     return jobs
 

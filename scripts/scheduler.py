@@ -3,7 +3,8 @@
     python scripts/scheduler.py                  keep running, scan every day at 19:00
                                                  (or as soon as the computer is on, if it was off then)
     python scripts/scheduler.py --now            send all the notes once and exit
-    python scripts/scheduler.py --now sheet      only some types (comeet, greenhouse, techmap, sheet, excel)
+    python scripts/scheduler.py --now sheet      only some types (comeet, greenhouse, techmap, sheet, excel,
+                                                 telegram, eyeing, linkcheck)
 
 It also watches the inbox/ folder: when a file there changes (the "Daily job scan" agent
 writes its CSV at about 19:30), the Excel files are scanned within two minutes.
@@ -44,6 +45,8 @@ def whole_sources():
     if config.get("excel_folder"):
         notes.append({"company_id": None, "name": "Excel files", "ats_type": "excel",
                       "ats_id": config["excel_folder"], "source_key": "excel"})
+    # last in line: by the time a worker takes it, today's feeds are usually saved
+    notes.append({"company_id": None, "name": "Link check", "ats_type": "linkcheck", "ats_id": "all"})
     return notes
 
 
@@ -128,8 +131,9 @@ def newest_inbox_change():
     folder = inbox_folder()
     if not folder or not folder.is_dir():
         return None
+    # only job tables count (followed-companies.json is written here by export_followed)
     times = [f.stat().st_mtime for f in folder.iterdir()
-             if f.is_file() and f.name != "README.md" and not f.name.startswith("~$")]
+             if f.is_file() and f.suffix.lower() in (".xlsx", ".csv") and not f.name.startswith("~$")]
     return max(times, default=None)
 
 
@@ -162,6 +166,36 @@ def watch_inbox():
         print(f"Excel scan not sent, trying again in a minute: {error}")
 
 
+# --- the companies I follow, for the "Daily job scan" agent ---
+
+def export_followed():
+    """Runs every minute. Writes the companies I follow (the site's ☆ button) to
+    inbox/followed-companies.json, for the agent to search their career pages:
+    [{"name": "Gett", "ats": "comeet", "board": "gett/A0.002"}, ...] (ats and board are null
+    when we don't know the company's Comeet or Greenhouse board). JSON, not CSV, so the
+    Excel scan doesn't read it as a jobs table. Written only when the list changed."""
+    folder = inbox_folder()
+    if not folder or not folder.is_dir():
+        return
+    try:
+        with connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT f.name, c.ats_type AS ats, c.ats_id AS board
+                FROM followed_companies f LEFT JOIN companies c ON c.company_id = f.company_id
+                ORDER BY f.followed_at
+                """
+            ).fetchall()
+    except Exception as error:
+        print(f"Followed companies not exported, trying again in a minute: {error}")
+        return
+    path = folder / "followed-companies.json"
+    text = json.dumps([dict(row) for row in rows], ensure_ascii=False, indent=2)
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8")
+        print(f"Exported {len(rows)} followed companies to {path.name}")
+
+
 if __name__ == "__main__":
     # show APScheduler's warnings (such as a missed scan) in the container's log
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
@@ -178,5 +212,6 @@ if __name__ == "__main__":
     )
     scheduler.add_job(daily_scan, "interval", minutes=1, next_run_time=datetime.now())
     scheduler.add_job(watch_inbox, "interval", minutes=1)
+    scheduler.add_job(export_followed, "interval", minutes=1, next_run_time=datetime.now())
     print(f"Scheduler running, scans every day at {SCAN_HOUR:02d}:00 ({TIMEZONE}), watching inbox/")
     scheduler.start()

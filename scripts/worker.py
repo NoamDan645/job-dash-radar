@@ -2,6 +2,7 @@
 
     python scripts/worker.py comeet
     python scripts/worker.py sheet excel     one worker can listen to several queues
+    python scripts/worker.py linkcheck       the daily link check (see check_links.py)
 """
 
 import json
@@ -9,6 +10,7 @@ import sys
 
 import pika
 
+from check_links import check_links
 from db import connect
 from fetchers import FETCHERS
 from matcher import match_jobs
@@ -60,8 +62,21 @@ def record_failure(company, error):
         )
 
 
+def run_link_check():
+    with connect() as conn:
+        started = conn.execute("SELECT now() AS t").fetchone()["t"]
+    closed = check_links()
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO scan_runs (ats_type, started_at, finished_at, jobs_closed) VALUES ('linkcheck', %s, now(), %s)",
+            (started, closed),
+        )
+
+
 def scan(company):
     ats_type = company["ats_type"]
+    if ats_type == "linkcheck":
+        return run_link_check()
     company_id, source_key = company.get("company_id"), company.get("source_key")
     raw = FETCHERS[ats_type](company["ats_id"])
     jobs = NORMALIZERS[ats_type](raw, company)
