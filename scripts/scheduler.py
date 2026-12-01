@@ -84,15 +84,34 @@ def last_scan_time():
     return slot if now >= slot else slot - timedelta(days=1)
 
 
-def missed_daily_scan():
-    """True when the computer was off at 07:00. Techmap is part of every full scan, so its
-    row in scan_runs shows a full scan ran (an Excel-only scan doesn't count)."""
+def scanned_since(slot):
+    """Techmap is part of every full scan, so its row in scan_runs shows a full scan ran
+    (an Excel-only scan doesn't count)."""
     with connect() as conn:
         row = conn.execute(
             "SELECT count(*) AS n FROM scan_runs WHERE ats_type = 'techmap' AND started_at >= %s",
-            (last_scan_time().astimezone(),),
+            (slot.astimezone(),),
         ).fetchone()
-    return row["n"] == 0
+    return row["n"] > 0
+
+
+sent_for_slot = None
+
+
+def daily_scan():
+    """Runs every minute, and sends the full scan once for each 07:00: on time, as soon as the
+    computer wakes up or the scheduler starts after 07:00, and again a minute later if sending
+    failed (for example when the database is not reachable)."""
+    global sent_for_slot
+    slot = last_scan_time()
+    if sent_for_slot == slot:
+        return
+    try:
+        if not scanned_since(slot):
+            publish_all()
+        sent_for_slot = slot
+    except Exception as error:
+        print(f"Daily scan not sent, trying again in a minute: {error}")
 
 
 # --- the inbox/ folder: scan it when a file there changes ---
@@ -132,10 +151,13 @@ def watch_inbox():
         return
     if datetime.now().timestamp() - changed < 60:
         return
-    if changed > last_excel_scan():
-        print("A file in inbox/ changed, scanning the Excel files")
-        publish_all(["excel"])
-    sent_for_change = changed
+    try:
+        if changed > last_excel_scan():
+            print("A file in inbox/ changed, scanning the Excel files")
+            publish_all(["excel"])
+        sent_for_change = changed
+    except Exception as error:
+        print(f"Excel scan not sent, trying again in a minute: {error}")
 
 
 if __name__ == "__main__":
@@ -146,18 +168,13 @@ if __name__ == "__main__":
         publish_all([arg for arg in sys.argv[1:] if arg != "--now"])
         sys.exit()
 
-    # the computer may have been off at 07:00, so catch up on start
-    if missed_daily_scan():
-        publish_all()
-
-    # When the computer sleeps, a wait for the next scan can end hours late, and a scan that
-    # is late by more than a second used to be skipped. Now a missed scan runs as soon as the
-    # computer wakes up (once, even if it slept through several), up to 20 hours late.
+    # Instead of one alarm at 07:00 (which a sleeping computer misses), look every minute:
+    # is the 07:00 scan sent? did a file in inbox/ change? After a sleep, the first look
+    # happens as soon as the computer wakes up.
     scheduler = BlockingScheduler(
-        timezone=TIMEZONE, job_defaults={"coalesce": True, "misfire_grace_time": 20 * 3600}
+        timezone=TIMEZONE, job_defaults={"coalesce": True, "misfire_grace_time": 300}
     )
-    # every minute: look at the inbox/ folder, and at the real clock, so a sleep is noticed right away
-    scheduler.add_job(watch_inbox, "interval", minutes=1, id="inbox")
-    scheduler.add_job(publish_all, "cron", hour=SCAN_HOUR, minute=0)
+    scheduler.add_job(daily_scan, "interval", minutes=1, next_run_time=datetime.now())
+    scheduler.add_job(watch_inbox, "interval", minutes=1)
     print(f"Scheduler running, scans every day at {SCAN_HOUR:02d}:00 ({TIMEZONE}), watching inbox/")
     scheduler.start()
