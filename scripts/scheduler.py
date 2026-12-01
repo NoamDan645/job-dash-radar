@@ -1,6 +1,7 @@
 """Scheduler: once a day, writes a scan note for each company and each source.
 
-    python scripts/scheduler.py                  keep running, scan every day at 07:00
+    python scripts/scheduler.py                  keep running, scan every day at 19:00
+                                                 (or as soon as the computer is on, if it was off then)
     python scripts/scheduler.py --now            send all the notes once and exit
     python scripts/scheduler.py --now sheet      only some types (comeet, greenhouse, techmap, sheet, excel)
 
@@ -20,7 +21,8 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from db import connect
 from rabbit import connect as connect_rabbit, setup
 
-SCAN_HOUR = 7
+# in the evening, together with the "Daily job scan" agent, when I apply for jobs
+SCAN_HOUR = 19
 TIMEZONE = "Asia/Jerusalem"
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES_FILE = ROOT / "config" / "sources.json"
@@ -78,7 +80,7 @@ def publish_all(only=None):
 
 
 def last_scan_time():
-    """When the daily scan should have run last: today at 07:00, or yesterday if it is not 07:00 yet."""
+    """When the daily scan should have run last: today at SCAN_HOUR, or yesterday if it is not that hour yet."""
     now = datetime.now()
     slot = now.replace(hour=SCAN_HOUR, minute=0, second=0, microsecond=0)
     return slot if now >= slot else slot - timedelta(days=1)
@@ -99,9 +101,9 @@ sent_for_slot = None
 
 
 def daily_scan():
-    """Runs every minute, and sends the full scan once for each 07:00: on time, as soon as the
-    computer wakes up or the scheduler starts after 07:00, and again a minute later if sending
-    failed (for example when the database is not reachable)."""
+    """Runs every minute, and sends the full scan once a day: at SCAN_HOUR, or as soon as the
+    computer wakes up or the scheduler starts after that hour, and again a minute later if
+    sending failed (for example when the database is not reachable)."""
     global sent_for_slot
     slot = last_scan_time()
     if sent_for_slot == slot:
@@ -168,8 +170,8 @@ if __name__ == "__main__":
         publish_all([arg for arg in sys.argv[1:] if arg != "--now"])
         sys.exit()
 
-    # Instead of one alarm at 07:00 (which a sleeping computer misses), look every minute:
-    # is the 07:00 scan sent? did a file in inbox/ change? After a sleep, the first look
+    # Instead of one alarm at SCAN_HOUR (which a sleeping computer misses), look every minute:
+    # is today's scan sent? did a file in inbox/ change? After a sleep, the first look
     # happens as soon as the computer wakes up.
     scheduler = BlockingScheduler(
         timezone=TIMEZONE, job_defaults={"coalesce": True, "misfire_grace_time": 300}
